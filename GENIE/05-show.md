@@ -218,3 +218,40 @@ Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264),
 - 60 FPS in tutti gli scenari: idle, level 100, chaos, chaos a 100, video, immagine, due audio + video, ripresa dopo immagine su chaos, incluso chaos con CPU throttle 2×.
 - Soak di 60 s con avanti/indietro continuo su show misto: heap +0.4 MB, DOM stabile.
 - Le misure sono headless: la verifica sul portatile dello show con GPU reale è in INDEX.md (TODO).
+
+---
+
+## 11. v0.99 — "B.A.G.A.I." (contratto delle modifiche)
+
+### 11.1 Layout palco (mockup C)
+CSS Grid 2 colonne (`2fr 1fr`) × 3 righe uguali:
+
+```
+┌──────────────────────────────┬───────────┐
+│                              │  cervello │
+│   trend rosso/blu            ├───────────┤
+│   + KPI gigante semitrasp.   │   ECG     │
+├──────────────────────────────┼───────────┤
+│ bocca audio  (B.A.G.A.I. v0.99 in basso a sx) │  barre  │
+└──────────────────────────────┴───────────┘
+```
+- KPI centrale del trend: molto più grande (≈ 45–55% dell'altezza del pannello), bianco-azzurro semitrasparente (`rgba(235,240,255,0.16)`), centrato, **dietro** le linee. Con `peak` pulsa ancora rosso↔blu (stessa semitrasparenza, un po' più opaco). "DISCONNECTED" resta leggibile sopra.
+- Nome e versione: `B.A.G.A.I.` grande (≈ 28–36 px, ciano `#19e3ff`, letter-spacing ampio) + `v0.99` più piccolo in viola `#a259ff`, in basso a sinistra del box bocca. Costanti in `static/js/version.js` (`APP_NAME`, `APP_VERSION`), usate anche nel `<title>` del palco e nell'intestazione di regia/editor.
+- Palette: rosso `#ff4757` e blu `#3742fa` dominanti (linee trend); accenti futuristici viola `#a259ff` e ciano `#19e3ff` (bocca, nome); bordi pannelli `#1e1e28`.
+
+### 11.2 Bocca audio (`static/js/charts/mouth.js`, `MouthChart`)
+- Canvas. Due linee orizzontali vicine al centro, piatte nel silenzio, come labbra astratte: **sopra** (viola `#a259ff`) la forma d'onda delle **basse** frequenze, **sotto** (ciano `#19e3ff`) quella delle **alte**. Inviluppo che va a zero ai bordi (angoli della bocca), glow leggero.
+- Web Audio: un solo `AudioContext` condiviso (quello già usato per lo sblocco audio in `app.js`). `MouthChart.input` (GainNode) → `BiquadFilter lowpass ~250 Hz` → `AnalyserNode` bassi; `input` → `highpass ~2 kHz` → `AnalyserNode` acuti. Auto-gain separato per ciascuna banda (gli acuti sono deboli). Ogni frame: `getFloatTimeDomainData` (fftSize 1024/2048), disegno decimato (~160 punti).
+- `AudioManager`: ogni voce crea `createMediaElementSource(el)` → `ctx.destination` (deve continuare a suonare normalmente); se la voce ha `mouth: true` collega anche → `mouth.input`. Al rilascio della voce `disconnect()` dei nodi. Se il contesto non esiste o fallisce → l'audio suona come prima senza bocca (mai bloccare l'audio per la bocca).
+- `audio_play.mouth` (bool, **default true**: assente = true; `audioDrivesMouth(ev)` in state.js). Il sequencer lo passa ad `AudioManager.play(..., {mouth})`. Editor: checkbox "anima la bocca" (spuntata di default).
+- Test hook: `__viz.mouth` con `.levelLow`, `.levelHigh` (RMS 0..1 dell'ultimo frame) e `.active` (bool).
+
+### 11.3 Trend più movimentato
+Rumore di fondo più forte e **indipendente dal livello** (anche a livello 0/100 si vede movimento ampio), oscillazioni casuali ("wobble") molto più frequenti: intervallo 2–6 s, durata 1.2–2.5 s; jitter in `app.js` non più proporzionale al livello. Resta tutto scalato da `power` (spento = piatto). Parametri in testa a `engine.js`.
+
+### 11.4 Barre più movimentate + barra impostabile
+- Più rumore per barra e "calci" casuali più frequenti (stesso wobble del trend).
+- Nuovi eventi (state.js): `{"type":"bar","bar":1..7,"value":0..100}` aggancia la barra N (1 = più a sinistra) al livello; `{"type":"bar_release","bar":0..7}` la libera (0 = tutte). Stato di sequenza `state.bars` = array di 7 (`null` = libera). Entrambi tolgono un'immagine visibile (come LEVEL).
+- Engine: `setBarHold(i0, value|null)` (i0 0..6, value 0..100). La barra agganciata **continua a oscillare** attorno al livello scelto (rumore proprio, scalato da power e amplificato in chaos), raggiunge il livello con una transizione morbida (~1.5 s) e torna morbidamente ai valori naturali quando viene rilasciata. Il calcolo dei 7 valori si sposta nell'engine: `kpis.bars` = array di 7 valori 0..100 finali; `bars.js` li disegna.
+- Sequencer: avanti applica le barre cambiate (+ la barra dell'evento), undo/goto/reload applicano tutto `state.bars`.
+- Regia: pannello "Barre" con scelta barra 1..7, slider/numero 0..100, "Imposta", "Rilascia", "Rilascia tutte" → `{type:"cmd",cmd:"bar",bar:1..7,value:0..100|null}` e `{cmd:"bar",bar:0,value:null}` (tutte). È un override live come W/S (non entra in sequenza; un undo ripristina lo stato della sequenza). Lo status espone `engine.barHold` (array di 7, `null` o 0..100).

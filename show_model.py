@@ -13,7 +13,9 @@ EVENT_KINDS = {
     "audio_play": "audio", "audio_stop": None,
     "video_play": "video", "video_stop": None,
     "image_show": "image", "image_hide": None,
+    "bar": None, "bar_release": None,
 }
+BAR_COUNT = 7
 
 
 def kind_of(file):
@@ -67,6 +69,18 @@ def validate_event(ev):
             errs.append("mode deve essere overlay o replace")
         if "loop" in ev and not isinstance(ev["loop"], bool):
             errs.append("loop deve essere true/false")
+        if "mouth" in ev and not isinstance(ev["mouth"], bool):
+            errs.append("mouth deve essere true/false")
+    if t == "bar":
+        b, v = ev.get("bar"), ev.get("value")
+        if not _is_int(b) or not (1 <= b <= BAR_COUNT):
+            errs.append("bar deve essere un intero 1..7")
+        if not _is_int(v) or not (0 <= v <= 100):
+            errs.append("value deve essere un intero 0..100")
+    if t == "bar_release":
+        b = ev.get("bar")
+        if not _is_int(b) or not (0 <= b <= BAR_COUNT):
+            errs.append("bar deve essere 0 (tutte) o 1..7")
     if t in ("audio_play", "video_play") and "volume" in ev:
         v = ev["volume"]
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not (0 <= v <= 1):
