@@ -2,7 +2,7 @@
 // to engine/image and launches media. Semantics: GENIE/05-show.md §2.
 // No DOM access at import time (importable in Node for unit tests).
 
-import { applyEvent, computeState, audioDrivesMouth, DEFAULT_STATE } from "./state.js";
+import { applyEvent, computeState, audioDrivesMouth, isLinked, DEFAULT_STATE } from "./state.js";
 
 export function mediaUrl(file) {
     return "/media/" + encodeURIComponent(file);
@@ -58,8 +58,18 @@ export class Sequencer {
     }
 
     // ---- actions -------------------------------------------------------
+    // ArrowRight: execute the next cue GROUP (an event plus the following ones
+    // marked with_prev), in order, as one step.
     next() {
         if (this.cursor >= this.events.length) return false;
+        do {
+            this._stepForward();
+        } while (this.cursor < this.events.length && isLinked(this.events[this.cursor]));
+        this._changed();
+        return true;
+    }
+
+    _stepForward() {
         var ev = this.events[this.cursor];
         var prevS = this.state;
         var newS = applyEvent(prevS, ev);
@@ -70,8 +80,10 @@ export class Sequencer {
             // only changed fields + the event's primary field
             var t = ev && ev.type;
             if (newS.level !== prevS.level || t === "level") e.setLevel(newS.level / 100);
-            if (newS.power !== prevS.power || t === "power") e.setPower(newS.power);
+            if (newS.power !== prevS.power || t === "power" || t === "disconnect") e.setPower(newS.power);
             if (newS.chaos !== prevS.chaos || t === "chaos") e.setChaos(newS.chaos);
+            if ((newS.amazonia !== prevS.amazonia || t === "amazonia") && typeof e.setAmazon === "function")
+                e.setAmazon(newS.amazonia);
             if (typeof e.setBarHold === "function") {
                 for (var i = 0; i < newS.bars.length; i++) {
                     var isEvBar = (t === "bar" && ev.bar === i + 1) ||
@@ -82,16 +94,23 @@ export class Sequencer {
         } catch (err) { this._err("engine: " + (err && err.message || err), ev && ev.id); }
         this._alignImage(newS.image, ev && ev.id);
         this._media(ev);
+    }
+
+    // ArrowLeft: undo the whole last GROUP; media of each undone event is stopped,
+    // then the full computed state is applied once.
+    prev() {
+        if (this.cursor <= 0) return false;
+        do {
+            this.cursor--;
+            this._undoMedia(this.events[this.cursor]);
+        } while (this.cursor > 0 && isLinked(this.events[this.cursor]));
+        this.state = computeState(this.events, this.cursor);
+        this._applyFull(this.state);
         this._changed();
         return true;
     }
 
-    prev() {
-        if (this.cursor <= 0) return false;
-        this.cursor--;
-        var ev = this.events[this.cursor];
-        this.state = computeState(this.events, this.cursor);
-        this._applyFull(this.state);
+    _undoMedia(ev) {
         if (ev) {
             try {
                 if (ev.type === "audio_play") {
@@ -103,12 +122,12 @@ export class Sequencer {
                 // audio_stop / video_stop undone: nothing is restarted
             } catch (err) { this._err("media: " + (err && err.message || err), ev.id); }
         }
-        this._changed();
-        return true;
     }
 
     goto(i) {
         i = Math.max(0, Math.min(Math.floor(Number(i)) || 0, this.events.length));
+        // never land inside a group: go to its first event
+        while (i > 0 && i < this.events.length && isLinked(this.events[i])) i--;
         this.cursor = i;
         this.state = computeState(this.events, i);
         this._applyFull(this.state);
@@ -134,6 +153,7 @@ export class Sequencer {
             this.engine.setLevel(s.level / 100);
             this.engine.setPower(s.power);
             this.engine.setChaos(s.chaos);
+            if (typeof this.engine.setAmazon === "function") this.engine.setAmazon(!!s.amazonia);
             if (typeof this.engine.setBarHold === "function") {
                 for (var i = 0; i < s.bars.length; i++) this.engine.setBarHold(i, s.bars[i]);
             }
@@ -173,8 +193,11 @@ export class Sequencer {
                 case "video_play":
                     if (!this._okFile(ev)) return;
                     this._videoCue = ev.id;
-                    this.video.play(ev.id, mediaUrl(ev.file), ev.file, ev.volume === undefined ? 1 : ev.volume);
+                    // muted: the video's own sound is off, audio already playing continues
+                    this.video.play(ev.id, mediaUrl(ev.file), ev.file, ev.volume === undefined ? 1 : ev.volume,
+                                    { muted: ev.muted === true });
                     break;
+                case "disconnect":
                 case "video_stop":
                     this.video.stop();
                     this._videoCue = null;

@@ -35,6 +35,7 @@ Regole comuni:
 
 ### Comportamento percepito (level)
 - **W ripetuto**: throughput sale, battito accelera, barre salgono, latenza scende.
+- **A**: modalità Amazzonia on/off (v0.99d, [05-show.md §15](05-show.md)).
 - **S ripetuto**: throughput scende, battito rallenta, barre scendono, latenza sale.
 - **Nessun tasto**: i grafici continuano a oscillare attorno al livello corrente (rumore e wobble).
 - L'effetto di W/S è una curva a S (~2 s per stabilizzarsi), senza gradini.

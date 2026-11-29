@@ -48,14 +48,22 @@ def get_media_dir():
     if _MEDIA_DIR:
         return _MEDIA_DIR
     d = tempfile.mkdtemp(prefix="viz-e2e-media-")
+    found = {}
     for name in REAL_FILES:
         src = REAL_MEDIA / name
         if not src.exists():
-            raise unittest.SkipTest("media/%s mancante: impossibile eseguire gli e2e" % name)
+            # the show folder changes over time: any file of the same type will do
+            ext = os.path.splitext(name)[1].lower()
+            alts = sorted(f for f in REAL_MEDIA.iterdir() if f.suffix.lower() == ext)
+            if not alts:
+                raise unittest.SkipTest("media/%s mancante (nessun %s in media/): impossibile eseguire gli e2e"
+                                        % (name, ext))
+            src = alts[0]
+        found[name] = src
         _link_or_copy(str(src), os.path.join(d, name))
-    shutil.copy(REAL_MEDIA / "esempio-png.png", os.path.join(d, "altra.png"))
-    shutil.copy(REAL_MEDIA / "esempio-png.png", os.path.join(d, "terza.png"))
-    shutil.copy(REAL_MEDIA / "esempio-wav.wav", os.path.join(d, "beep.wav"))
+    shutil.copy(found["esempio-png.png"], os.path.join(d, "altra.png"))
+    shutil.copy(found["esempio-png.png"], os.path.join(d, "terza.png"))
+    shutil.copy(found["esempio-wav.wav"], os.path.join(d, "beep.wav"))
     garbage = (b"this is definitely not a media file \x00\x01\x02" * 50)
     for name in ("rotto.mp3", "rotto.png", "rotto.mkv", "rotto.wav"):
         with open(os.path.join(d, name), "wb") as f:
@@ -105,11 +113,19 @@ def image_show(file="esempio-png.png", id=None, **kw):
     return dict(id=id or _id("is"), type="image_show", file=file, **kw)
 
 
+def amazonia(on, id=None, **kw):
+    return dict(id=id or _id("am"), type="amazonia", on=on, **kw)
+
+
+def disconnect(id=None, **kw):
+    return dict(id=id or _id("dc"), type="disconnect", **kw)
+
+
 def image_hide(id=None, **kw):
     return dict(id=id or _id("ih"), type="image_hide", **kw)
 
 
-DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "image": None, "bars": [None] * 7}
+DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "amazonia": False, "image": None, "bars": [None] * 7}
 
 
 def ref_state(events, cursor):
@@ -118,7 +134,7 @@ def ref_state(events, cursor):
     for ev in events[:cursor]:
         t = ev["type"]
         prev = dict(s)
-        if t in ("level", "power", "chaos", "video_play", "image_hide", "bar", "bar_release"):
+        if t in ("level", "power", "chaos", "amazonia", "disconnect", "video_play", "image_hide", "bar", "bar_release"):
             s["image"] = None
         if t == "level":
             s["level"] = ev["value"]
@@ -132,10 +148,17 @@ def ref_state(events, cursor):
         elif t == "chaos":
             if ev["on"]:
                 s["chaos"] = True
+                s["amazonia"] = False
             else:
                 if prev["chaos"]:
                     s["level"] = 30
                 s["chaos"] = False
+        elif t == "amazonia":
+            s["amazonia"] = ev["on"]
+            if ev["on"]:
+                s["chaos"] = False
+        elif t == "disconnect":
+            s["power"] = False
         elif t == "image_show":
             s["image"] = ev["file"]
         elif t == "bar":

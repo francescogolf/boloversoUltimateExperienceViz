@@ -180,3 +180,7 @@ body.editor { display: flex; flex-direction: column; height: 100vh; overflow: hi
 
 /* sliders/checkboxes in palette (dark UI) */
 input[type=range], input[type=checkbox] { accent-color: #3742fa; }
+
+/* cue groups: events fired together with the previous one */
+.cue-row.linked, .event-row.linked { padding-left: 22px; }
+.cue-row.linked .desc, .event-row.linked .desc { color: #a259ff; }

@@ -4,8 +4,11 @@
 
 export class BarsChart {
     constructor(container) {
+        // echarts.init empties the container: keep the box title and put it back on top
+        const title = container.querySelector(".box-title");
         this.chart = echarts.init(container);
         this.chart.setOption(this._base());
+        if (title && !title.isConnected) container.appendChild(title);
     }
 
     _defaultColors() {
@@ -26,6 +29,11 @@ export class BarsChart {
         return def.map(function(c, i) {
             return BarsChart._mix(c, pk[(i + shift) % 7], p);
         });
+    }
+
+    // Amazzonia palette (v0.99d): yellow -> green
+    _amazonColors() {
+        return ["#f7e94a", "#dbe842", "#b8df3c", "#93d43c", "#6dc841", "#47b946", "#22a84b"];
     }
 
     static _mix(a, b, t) {
@@ -64,7 +72,7 @@ export class BarsChart {
             animationDuration: 450,
             animationEasing: "cubicInOut",
             backgroundColor: "transparent",
-            grid: { top: 25, right: 15, bottom: 15, left: 40 },
+            grid: { top: 42, right: 15, bottom: 15, left: 40 },
             xAxis: {
                 type: "category",
                 show: false,
@@ -105,9 +113,15 @@ export class BarsChart {
         var P = kpis.power ?? 1;
         var chaosOn = (kpis.chaos || 0) > 0.5;
         var peak = kpis.peak || 0;
+        var am = Math.max(0, Math.min(1, kpis.amazon || 0));
         var colors = chaosOn ? this._chaosColors()
                    : peak > 0.02 ? this._blendColors(peak)
                    : this._defaultColors();
+        if (!chaosOn && am > 0.001) {
+            var amz = this._amazonColors();
+            colors = colors.map(function(c, i) { return BarsChart._mix(c, amz[i], am); });
+        }
+        this.colors = colors;                                // test hook
         // the engine computes the 7 values (v0.99); old mapping as fallback
         var vals = Array.isArray(kpis.bars) && kpis.bars.length === 7 ? kpis.bars : [
             kpis.pressure,

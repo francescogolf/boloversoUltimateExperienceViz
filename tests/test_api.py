@@ -252,6 +252,32 @@ class TestPutInvalid(ApiTestCase):
             with self.subTest(v=v):
                 self.assertEqual(self.put(self.show(ev(id="a", type="audio_play", file="a.mp3", mouth=v))).status_code, 200)
 
+    def test_with_prev_groups(self):
+        ok = self.put(self.show(ev(id="a", type="level", value=50),
+                                ev(id="b", type="audio_stop", with_prev=True)))
+        self.assertEqual(ok.status_code, 200)
+        first = self.put(self.show(ev(id="a", type="level", value=50, with_prev=True)))
+        self.assertEqual(first.status_code, 400)
+        self.assertIn("primo evento", " ".join(first.get_json()["errors"][0]["errors"]))
+        for v in ("yes", 1, None):
+            with self.subTest(v=v):
+                r = self.put(self.show(ev(id="a", type="level", value=50),
+                                       ev(id="b", type="audio_stop", with_prev=v)))
+                self.assertEqual(r.status_code, 400)
+
+    def test_amazonia_disconnect_video_muted(self):
+        ok = self.put(self.show(ev(id="a", type="amazonia", on=True), ev(id="b", type="amazonia", on=False),
+                                ev(id="d", type="disconnect"),
+                                ev(id="v", type="video_play", file="v.mkv", muted=True)))
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(self.put(self.original).status_code, 200)     # back to the baseline
+        for v in ("on", 1, None):
+            with self.subTest(on=v):
+                self.assert_event_error(ev(id="a", type="amazonia", on=v))
+            with self.subTest(muted=v):
+                self.assert_event_error(ev(id="v", type="video_play", file="v.mkv", muted=v))
+        self.assert_event_error(ev(id="a", type="amazonia"))
+
     def test_error_index_on_later_event(self):
         r = self.put(self.show(ev(id="ok", type="audio_stop"), ev(id="bad", type="level", value=0)))
         self.assertEqual(r.get_json()["errors"][0]["index"], 1)

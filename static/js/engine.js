@@ -14,6 +14,11 @@ const LEVEL_OMEGA = 2.0;          // ≈ 2s for a W/S step to settle
 const POWER_RATE     = 0.17;      // old 0.08 per tick
 const CHAOS_RATE_ON  = 0.86;      // old 0.35 per tick
 const CHAOS_RATE_OFF = 0.26;      // old 0.12 per tick
+// Amazzonia (v0.99d): green, calm mode. Eased like chaos (~2-3 s).
+const AMAZON_RATE    = 1.2;
+const AMAZON_BG_CUT  = 0.35;      // fast background noise of the trend: -35%
+const AMAZON_BAR_UP  = 18;        // bars rise by this many points
+const AMAZON_BP      = [6, 4];    // blood pressure drop (sys, dia) [mmHg]
 const PEAK_RATE_ON   = 4.0;       // peak glow fades in fast (~0.5s)
 const PEAK_RATE_OFF  = 1.5;       // ...and out a bit slower
 
@@ -59,6 +64,24 @@ const BAR_HOLD_CHAOS = 2.5;       // extra hold-oscillation factor per unit of c
 const BAR_HOLD_SECS  = 1.5;       // glide time to/from a held level [s]
 export const BAR_COUNT = 7;
 
+// Heart rate (v0.99c): driven by the mean m (0..100) of the red/blue trend lines.
+// Centre/half-range of a very slow oscillation:
+//   m = 0   -> 58..62     m = 40  -> 60..65     m = 100 -> 100..120
+// From 0 to 40 it rises gently (linear); from 40 to 100 it rises more and more
+// (convex curve, exponent HR_CURVE). Oscillation: two slow sines (~23 s and ~61 s).
+const HR_CURVE = 1.8;
+const HR_RATE1 = 2 * Math.PI / 23;   // rad/s
+const HR_RATE2 = 2 * Math.PI / 61;
+export function heartRateBand(m) {
+    m = Math.max(0, Math.min(100, m));
+    if (m <= 40) {
+        const t = m / 40;
+        return { lo: 58 + 2 * t, hi: 62 + 3 * t };
+    }
+    const t = Math.pow((m - 40) / 60, HR_CURVE);
+    return { lo: 60 + 40 * t, hi: 65 + 55 * t };
+}
+
 export class KPIEngine {
     constructor() {
         this.level = 0.5;
@@ -68,6 +91,8 @@ export class KPIEngine {
         this.targetPower = 1;
         this.chaos = 0;
         this.targetChaos = 0;
+        this.amazon = 0;            // 0..1, smooth "Amazzonia" intensity
+        this.targetAmazon = 0;
         this.peak = 0;              // 0..1, smooth "at 100" intensity
         this._peakOn = false;
         this._wob = null;           // active wobble event (or null)
@@ -81,6 +106,9 @@ export class KPIEngine {
             ({ p1: Math.random() * 1000, p2: Math.random() * 1000 }));
         this.lastBars = new Array(BAR_COUNT).fill(0);   // last tick() bars (test hook)
         this.lastTrend = { m: 0, d: 0 };                // last sampleTrend() (test hook)
+        this._hrP1 = Math.random() * 6.28;              // heart-rate slow oscillators
+        this._hrP2 = Math.random() * 6.28;
+        this._hrT = 0;
         this._nextWob = Date.now() + this._rand(WOBBLE_GAP_MIN, WOBBLE_GAP_MAX) * 1000;
         this._noise = {};
         const keys = [
@@ -124,6 +152,17 @@ export class KPIEngine {
             this.targetLevel = 0.3;
         } else {
             this.targetChaos = 1;
+            this.targetAmazon = 0;           // the two modes exclude each other
+        }
+    }
+
+    // Live key A: Amazzonia on/off (level untouched, like the normal mode).
+    toggleAmazon() {
+        if (this.targetAmazon > 0.5) {
+            this.targetAmazon = 0;
+        } else {
+            this.targetAmazon = 1;
+            this.targetChaos = 0;
         }
     }
 
@@ -140,6 +179,10 @@ export class KPIEngine {
 
     setChaos(on) {
         this.targetChaos = on ? 1 : 0;
+    }
+
+    setAmazon(on) {
+        this.targetAmazon = on ? 1 : 0;
     }
 
     // Hold bar i0 (0..6) at value 0..100, or release it with null.
@@ -235,6 +278,8 @@ export class KPIEngine {
         this.power = ease(this.power, this.targetPower, POWER_RATE);
         this.chaos = ease(this.chaos, this.targetChaos,
             this.targetChaos > 0.5 ? CHAOS_RATE_ON : CHAOS_RATE_OFF);
+        this.amazon = ease(this.amazon, this.targetAmazon, AMAZON_RATE);
+        if (Math.abs(this.amazon - this.targetAmazon) < 0.001) this.amazon = this.targetAmazon;
 
         // peak ("reached 100"): hysteresis on level, only when powered
         if (this._peakOn) {
@@ -253,6 +298,7 @@ export class KPIEngine {
             level: this.level,
             power: this.power,
             chaos: this.chaos,
+            amazon: this.amazon,
             peak:  this.peak,
         };
     }
@@ -274,8 +320,10 @@ export class KPIEngine {
         osc.p4 += dt * this._rand(TREND_BG_RATE2[0], TREND_BG_RATE2[1]);
         const slow = (Math.sin(osc.p1) * 0.6 + Math.sin(osc.p2) * 0.4)
                    * TREND_SLOW_AMP * (0.6 + this._breath() * 0.8);
-        const bg = (Math.sin(osc.p3) * 0.62 + Math.sin(osc.p4) * 0.38) * TREND_BG_AMP_D;
-        let raw = (slow + bg + this._wobTrend("A") * TREND_WOB_GAIN) * P;
+        // Amazzonia: a bit less background noise, no random wobble events
+        const Am = this.amazon;
+        const bg = (Math.sin(osc.p3) * 0.62 + Math.sin(osc.p4) * 0.38) * TREND_BG_AMP_D * (1 - AMAZON_BG_CUT * Am);
+        let raw = (slow + bg + this._wobTrend("A") * TREND_WOB_GAIN * (1 - Am)) * P;
         if (C > 0.01) {
             raw *= 1 + C * 5;
             if (Math.random() < Math.min(1, dt / 0.5)) raw += C * (Math.random() - 0.3) * 50 * P;
@@ -284,6 +332,19 @@ export class KPIEngine {
         const d = bound * Math.tanh(raw / bound);
         this.lastTrend = { m, d };
         return { throughputA: m + d, throughputB: m - d };
+    }
+
+    // Heart rate (v0.99c): band from the trend mean, very slow oscillation inside it.
+    _heartRate(L, P, spike) {
+        const now = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+        const dt = this._hrT ? Math.min(2, now - this._hrT) : 0;
+        this._hrT = now;
+        this._hrP1 += dt * HR_RATE1;
+        this._hrP2 += dt * HR_RATE2;
+        const b = heartRateBand(L * 100 * P);
+        const osc = Math.sin(this._hrP1) * 0.6 + Math.sin(this._hrP2) * 0.4;   // -1..1
+        const hr = (b.lo + b.hi) / 2 + osc * (b.hi - b.lo) / 2;
+        return (hr + spike(80)) * P;
     }
 
     // Slow KPI snapshot (every 500ms) — uses the current smooth level.
@@ -323,8 +384,9 @@ export class KPIEngine {
         const flowRate   = (L * 75 + 8   + bn("flowRate", 22 * cm) + spike(25)) * P + this._wobBar() + kick();
         // blood pressure (§12.4): healthy 110/80, small rise with level
         const L15 = Math.pow(L, 1.5);
-        const bpSys = (106 + 16 * L15 + n("bpSys", 2.2 * cm) + spike(30)) * P;
-        const bpDia = (76 + 8 * L15 + n("bpDia", 2.2 * cm) + spike(20)) * P;
+        const Am = this.amazon;
+        const bpSys = (106 + 16 * L15 - AMAZON_BP[0] * Am + n("bpSys", 2.2 * cm) + spike(30)) * P;
+        const bpDia = (76 + 8 * L15 - AMAZON_BP[1] * Am + n("bpDia", 2.2 * cm) + spike(20)) * P;
         // (throughputA follows the same mean m = baseT as the trend lines; bars keep their own noise)
         const throughputA = baseT + n("throughputA", trendAmp) + spike(50) + this._wobBar();
 
@@ -332,7 +394,7 @@ export class KPIEngine {
             pressure, efficiency, throughputA, load,
             100 * P - latency / 1.8 + kick(),
             saturation, flowRate,
-        ];
+        ].map((v) => v + AMAZON_BAR_UP * Am * P);       // Amazzonia: bars rise
         const bars = natural.map((nat, i) => {
             const prog = this._barProg[i];
             let v = nat;
@@ -353,10 +415,11 @@ export class KPIEngine {
             level:       L,
             power:       P,
             chaos:       C,
+            amazon:      Am,
             peak:        this.peak,
             throughputA: throughputA,
             throughputB: baseT + n("throughputB", trendAmp) + spike(50),
-            heartRate:   (70 + L * 50 + n("heartRate", 4) + spike(80)) * P,
+            heartRate:   this._heartRate(L, P, spike),
             efficiency, load, latency, saturation, pressure, flowRate,
             bpSys, bpDia,
             bars,

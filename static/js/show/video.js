@@ -103,7 +103,7 @@ export class VideoPlayer {
         this._timers.length = 0;
     }
 
-    play(cueId, url, file, volume) {
+    play(cueId, url, file, volume, opts) {
         try {
             this._teardown();                       // old video gone immediately
             this._ensureCss();
@@ -130,6 +130,9 @@ export class VideoPlayer {
             el.playsInline = true;
             var vol = Number(volume);
             el.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 1;
+            // "senza audio" option: the video never plays sound (other audio continues)
+            var silent = !!(opts && opts.muted);
+            if (silent) el.muted = true;
             el.addEventListener("ended", () => { if (this._token === token) this._finish(true); });
             el.addEventListener("error", () => {
                 if (this._token !== token || this.el !== el) return;
@@ -145,6 +148,7 @@ export class VideoPlayer {
             this.el = el;
             this.cueId = cueId;
             this.file = file;
+            this.silent = silent;
             this._fading = false;
             this._lastFrame = -1; this._lastPct = -1; this._lastSec = -1; this._lastDur = -2;
 
@@ -228,6 +232,7 @@ export class VideoPlayer {
         this.cueId = null; this.file = null;
         this.covering = false; this._fading = false;
         this.mutedByPolicy = false;
+        this.silent = false;
         this._tcEl = this._durEl = this._fillEl = this._clockEl = null;
         try {
             if (el) releaseVideo(el);
@@ -274,6 +279,7 @@ export class VideoPlayer {
             t: Math.round((this.el.currentTime || 0) * 10) / 10,
             dur: Number.isFinite(d) ? Math.round(d * 10) / 10 : null,
             muted: !!this.mutedByPolicy,
+            silent: !!this.silent,
         };
     }
 }

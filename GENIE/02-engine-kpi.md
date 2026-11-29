@@ -15,7 +15,7 @@ Notazione: `L` = `level` (0..1, smooth), `P` = `power` (0..1), `C` = `chaos` (0.
 | `chaos` | `C` (0→1, smooth) | effetti chaos |
 | `throughputA` | `L×100×P + n(trendAmp) + spike(50) + wobBar` | bars (barra 3) |
 | `throughputB` | `L×100×P + n(trendAmp) + spike(50)` | — (il trend usa `sampleTrend`, vedi sotto) |
-| `heartRate` | `(70 + L×50 + n(4) + spike(80)) × P` | ECG (frequenza picchi) |
+| `heartRate` | v0.99c: banda da `heartRateBand(m)` con m = L×100×P (0→58–62, 40→60–65, 100→100–120; lineare fino a 40, poi convessa `^1.8`), oscillazione lentissima (sinusoidi ~23 s e ~61 s) dentro la banda, `+ spike(80)` in chaos, `× P` | ECG (frequenza picchi), tile battito |
 | `efficiency` | `(L×55 + 35 + n(22×cm) + spike(30)) × P + wobBar` | bars (barra 2) |
 | `load` | `(L×65 + 20 + n(20×cm) + spike(30)) × P + wobBar` | bars (barra 4) |
 | `latency` | `((1−L)×140 + 25 + n(25×cm) + spike(40)) × P + 1.8×wobBar` | bars (barra 5, invertita) |

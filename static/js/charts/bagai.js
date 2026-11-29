@@ -51,8 +51,8 @@ export class BagaiChart {
             "font-family:monospace;font-weight:bold;white-space:nowrap;line-height:1;user-select:none";
         const name = document.createElement("span");
         name.textContent = APP_NAME;
-        name.style.cssText = "color:#19e3ff;font-size:28px;letter-spacing:4px;" +
-            "text-shadow:0 0 10px rgba(25,227,255,0.55)";
+        name.style.cssText = "color:#a259ff;font-size:28px;letter-spacing:4px;" +
+            "text-shadow:0 0 10px rgba(162,89,255,0.55)";        // same colour as the version
         const ver = document.createElement("span");
         ver.textContent = "v" + APP_VERSION;
         ver.style.cssText = "color:#a259ff;font-size:15px;letter-spacing:2px;margin-left:10px;" +

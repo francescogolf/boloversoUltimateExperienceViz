@@ -180,7 +180,7 @@ Opacità globale proporzionale a `C` (chaos). Gli effetti sono dati semplici (ne
 - Disegna `static/img/brain.jpg` adattata al pannello (contain, centrata); si attenua con `power` (alpha `0.25 + 0.75·P`).
 - **Maschera della sagoma** (calcolata una volta al caricamento, a 200 px di larghezza): soglia sui pixel viola (`max(R,B) > 50`) → dilatazione di 4 px per chiudere i vuoti del wireframe → flood-fill dello sfondo dai bordi → erosione di 5 px. I punti interni sono l'unico posto dove nascono i cerchi: **mai sullo sfondo nero**.
 - **Sprite precalcolati**: il glow di ogni colore è un canvas 64 px disegnato una volta sola (cache per colore) e poi applicato con `drawImage`; le emoji sono canvas 128 px, anch'essi in cache. Niente gradienti radiali né `fillText` per frame: così la modalità chaos resta a frame rate pieno.
-- **Cerchi di attività**: colori bianco `#ffffff`, rosso `#ff4757`, blu `#4d6bff`; in chaos **12 tinte** quantizzate (hsl, passo 30°, 90%/60%). Blending additivo (`lighter`); crescono con ease-out e svaniscono.
+- **Cerchi di attività**: colori bianco `#ffffff`, rosso `#ff4757`, blu `#4d6bff`; in chaos **12 tinte** quantizzate (hsl, passo 30°, 90%/60%). v0.99c: **cerchi esatti** (dischi pieni `arc`, niente sfumatura né glow), blending normale; crescono con ease-out e svaniscono.
 - **Dipendenza dal livello**:
 
 | level | nascite/s | vita media | cerchi attivi (~) |
@@ -189,7 +189,7 @@ Opacità globale proporzionale a `C` (chaos). Gli effetti sono dati semplici (ne
 | 0.5   | 13.5      | ~1.2 s     | 16 |
 | 1     | 49.5      | ~0.6 s     | 31 |
 
-  Formule: `rate = (1.5 + 48·L²) × P` (×2 in chaos, 0 a power off); `vita = (1700 − 1100·L) ms × [0.7–1.3]`; raggio `(0.008 + rand × (0.012 + 0.012·L)) × larghezza immagine`. **Max 260 cerchi.**
+  Formule (v0.99c, la tabella sopra è v0.99b): `rate = (0.7 + 16·L²) × P` (prima `1.5 + 48·L²`) (×2 in chaos, 0 a power off); `vita = (1700 − 1100·L) ms × [0.7–1.3]`; raggio `(0.008 + rand × (0.012 + 0.012·L)) × larghezza immagine`. **Max 260 cerchi.**
 - **Emoji in chaos**: il 30% delle nascite è un'emoji (🐴 🐱 🐬 💃 🕺) invece di un cerchio. Pop (ingrandimento con rimbalzo), ondeggiamento/rotazione, a volte specchiate, svaniscono in 1.3–2.2 s. **Massimo 18** contemporanee. Disegnate sopra i cerchi con blending normale (colori fedeli). Font: Segoe UI Emoji / Apple Color Emoji / Noto Color Emoji.
 - Costanti in testa al file: `MASK_W`, `MAX_DOTS`, `COLORS`, `CHAOS_EMOJI`, `EMOJI_SHARE`, `MAX_EMOJI`, `CHAOS_HUES`, `DOT_SPRITE`, `EMOJI_SPRITE`.
 

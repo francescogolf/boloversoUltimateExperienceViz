@@ -11,7 +11,16 @@ const BASE_W = 8;          // metri, larghezza di base (circa uguale)
 const TAPER = 0.82;        // larghezza in cima / base
 const GROUND = "#2a3a72";
 const LABEL = "#8fa3d6";
+const TITLE_SPACE = 26;    // px kept free at the top for the box title (HTML overlay)
 const CHAOS_RATE = 1.6;    // 1/s, rampa di ingresso/uscita
+// Amazzonia (v0.99d): towers stay still, they only turn green
+const G_GREEN = "#5dff7a", A_GREEN = "#0fa968";
+
+function mixHex(a, b, t) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
+    return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
 
 export class TowersChart {
     constructor(container) {
@@ -26,6 +35,8 @@ export class TowersChart {
         this.chaosAmt = 0;
         this.xG = 0; this.xA = 0;
         this._power = -1;
+        this._amz = -1;
+        this.colG = G_COL; this.colA = A_COL;     // test hooks: current colours
         this._dirty = true;
         this._last = 0;
         this._setup();
@@ -40,11 +51,15 @@ export class TowersChart {
         this.canvas.height = Math.round(this.height * dpr);
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const w = this.width, h = this.height;
-        this.groundY = h * 0.80;
-        // common scale: Asinelli = 85% of the usable height (ground line to top margin)
-        this.pxm = 0.85 * (this.groundY - h * 0.04) / A_H;
-        this.baseX_G = w * 0.30;
-        this.baseX_A = w * 0.68;
+        // big labels (v0.99c): two lines under the ground, sized so that
+        // "GARISENDA" (left-aligned) and "ASINELLI" (right-aligned) fit side by side
+        this.fs = Math.max(12, Math.min(30, Math.round(Math.min(w / 11.5, h * 0.075))));
+        this.groundY = h - (this.fs * 2.55 + 8);
+        // common scale: Asinelli = 92% of the usable height (ground line to under the title)
+        this.pxm = 0.92 * (this.groundY - TITLE_SPACE - 6) / A_H;
+        // towers close together (as in Piazza di Porta Ravegnana)
+        this.baseX_G = w * 0.40;
+        this.baseX_A = w * 0.60;
         this.xG = this.baseX_G; this.xA = this.baseX_A;
         this._dirty = true;
     }
@@ -92,8 +107,7 @@ export class TowersChart {
         ctx.textAlign = align;
         ctx.font = "bold " + this.fs + "px monospace";
         ctx.fillText(name, x, y);
-        ctx.font = this.fs + "px monospace";
-        ctx.fillText(info, x, y + this.fs * 1.3);
+        ctx.fillText(info, x, y + this.fs * 1.25);
     }
 
     update(kpis) {
@@ -111,14 +125,19 @@ export class TowersChart {
         }
         this.chaosAmt = a;
         const pq = Math.round(P * 50);       // power quantised: redraw only on visible change
-        if (a === 0 && !this._dirty && pq === this._power) {
+        const am = Math.max(0, Math.min(1, (kpis && kpis.amazon) || 0));
+        const aq = Math.round(am * 50);      // Amazzonia quantised, same idea
+        if (a === 0 && !this._dirty && pq === this._power && aq === this._amz) {
             if (this.angleG !== G_ANGLE) this._dirty = true; else return;
         }
         this._power = pq;
+        this._amz = aq;
         this._dirty = false;
 
         const t = now / 1000;
-        let aG = G_ANGLE, aA = A_ANGLE, sG = 1, sA = 1, dxG = 0, dxA = 0, colG = G_COL, colA = A_COL;
+        let aG = G_ANGLE, aA = A_ANGLE, sG = 1, sA = 1, dxG = 0, dxA = 0;
+        let colG = aq ? mixHex(G_COL, G_GREEN, aq / 50) : G_COL;
+        let colA = aq ? mixHex(A_COL, A_GREEN, aq / 50) : A_COL;
         if (a > 0) {
             aG = G_ANGLE + a * (9 * Math.sin(t * 2.3) + 5 * Math.sin(t * 5.1 + 1));
             aA = A_ANGLE + a * (8 * Math.sin(t * 1.9 + 2) + 4 * Math.sin(t * 4.3));
@@ -130,6 +149,7 @@ export class TowersChart {
             colG = "hsl(" + ((G_HUE + a * rot) % 360) + "," + (70 + 25 * a) + "%,58%)";
             colA = "hsl(" + ((A_HUE + a * (rot + 120)) % 360) + "," + (70 + 25 * a) + "%,60%)";
         }
+        this.colG = colG; this.colA = colA;
         this.angleG = aG; this.angleA = aA; this.scaleG = sG; this.scaleA = sA;
         this.xG = this.baseX_G + dxG; this.xA = this.baseX_A + dxA;
 
@@ -140,14 +160,16 @@ export class TowersChart {
         // ground
         ctx.strokeStyle = GROUND;
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(w * 0.04, this.groundY); ctx.lineTo(w * 0.96, this.groundY); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(w * 0.03, this.groundY); ctx.lineTo(w * 0.97, this.groundY); ctx.stroke();
         this._tower(this.xG, this.groundY, G_H, aG, sG, colG, true);
         this._tower(this.xA, this.groundY, A_H, aA, sA, colA, true);
-        // labels (fixed pose values, they do not dance)
-        this.fs = Math.max(10, Math.min(15, Math.round(h * 0.034)));
-        const ly = this.groundY + this.fs * 2.0;
-        this._label(this.baseX_G, ly, "GARISENDA", "48 m · 4°", "center");
-        this._label(this.baseX_A, ly, "ASINELLI", "97 m · 1,3°", "center");
+        // labels (fixed pose values, they do not dance): left one under Garisenda,
+        // right one under Asinelli, aligned to the box edges so they never overlap
+        ctx.textBaseline = "alphabetic";
+        const ly = this.groundY + 4 + this.fs;
+        const m = Math.max(4, w * 0.03);
+        this._label(m, ly, "GARISENDA", "4°", "left");
+        this._label(w - m, ly, "ASINELLI", "1,3°", "right");
         ctx.globalAlpha = 1;
     }
 }

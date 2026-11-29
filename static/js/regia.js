@@ -15,7 +15,7 @@
 // cached value and touches the DOM only when something actually changed. The cue
 // list is built once per show; later only the CSS classes of 2-3 rows change.
 
-import { EVENT_TYPES, describeEvent } from "/static/js/show/state.js";
+import { EVENT_TYPES, describeEvent, isLinked, groupBounds } from "/static/js/show/state.js";
 
 const $ = (id) => document.getElementById(id);
 const CONN_TIMEOUT_MS = 2000;
@@ -79,14 +79,14 @@ function buildCueList() {
     rows = [];
     const frag = document.createDocumentFragment();
     (reg.show.events || []).forEach((ev, i) => {
-        const row = el("div", "cue-row");
+        const row = el("div", "cue-row" + (isLinked(ev) ? " linked" : ""));
         row.dataset.testid = "cue-row";
         row.setAttribute("data-testid", "cue-row");
         row.dataset.index = i;
         row.appendChild(el("span", "idx", String(i + 1)));
         const type = ev && EVENT_TYPES[ev.type] ? ev.type : "?";
         row.appendChild(el("span", "badge t-" + type, type));
-        row.appendChild(el("span", "desc", describeEvent(ev)));
+        row.appendChild(el("span", "desc", (isLinked(ev) ? "↳ + " : "") + describeEvent(ev)));
         if (ev && ev.label) row.appendChild(el("span", "lbl", ev.label));
         frag.appendChild(row);
         rows.push(row);
@@ -128,8 +128,9 @@ function renderCursor(force) {
     renderCards(cur);
 }
 
-function fillCard(card, title, idx, ev) {
-    const key = title + "|" + idx + "|" + (ev ? JSON.stringify(ev) : "");
+// ORA / PROSSIMO show a whole cue group (events fired by one arrow press).
+function fillCard(card, title, idx, ev, group) {
+    const key = title + "|" + idx + "|" + (group ? JSON.stringify(group) : (ev ? JSON.stringify(ev) : ""));
     if (card._k === key) return;
     card._k = key;
     card.textContent = "";
@@ -138,14 +139,20 @@ function fillCard(card, title, idx, ev) {
         card.appendChild(el("div", "big", title === "PROSSIMO" ? "(fine show)" : "(nessun cue eseguito)"));
         return;
     }
-    card.appendChild(el("div", "big", describeEvent(ev)));
-    if (ev.label) card.appendChild(el("div", "lbl", ev.label));
-    if (ev.notes) card.appendChild(el("div", "notes", ev.notes));
+    const g = group && group.length ? group : [ev];
+    card.appendChild(el("div", "big", g.map(describeEvent).join("  +  ")));
+    g.forEach((e) => {
+        if (e.label) card.appendChild(el("div", "lbl", e.label));
+        if (e.notes) card.appendChild(el("div", "notes", e.notes));
+    });
 }
 function renderCards(cur) {
     const evs = reg.show.events || [];
-    fillCard($("now-card"), "ORA", cur - 1, cur > 0 ? evs[cur - 1] : null);
-    fillCard($("next-card"), "PROSSIMO", cur, evs[cur] || null);
+    let nowG = null, nextG = null, nowIdx = cur - 1;
+    if (cur > 0) { const b = groupBounds(evs, cur - 1); nowIdx = b[0]; nowG = evs.slice(b[0], cur); }
+    if (cur < evs.length) { const b = groupBounds(evs, cur); nextG = evs.slice(cur, b[1]); }
+    fillCard($("now-card"), "ORA", nowIdx, nowG ? nowG[0] : null, nowG);
+    fillCard($("next-card"), "PROSSIMO", cur, nextG ? nextG[0] : null, nextG);
 }
 
 // ---------------------------------------------------------------- status rendering
@@ -160,7 +167,7 @@ function renderStatus(s) {
     setText($("show-title"), s.title || "(senza titolo)");
     const e = s.engine || {};
     setText($("engine"), "L " + Math.round((e.level || 0) * 100) + "  P " + (e.power > 0.5 ? "ON" : "OFF") +
-        "  C " + (e.chaos > 0.5 ? "ON" : "OFF"));
+        "  C " + (e.chaos > 0.5 ? "ON" : "OFF") + "  A " + (e.amazon > 0.5 ? "ON" : "OFF"));
     setHidden($("audio-warning"), s.audioUnlocked !== false);
     setHidden($("render-paused"), !s.renderPaused);
     setHidden($("render-ok"), !!s.renderPaused);
@@ -220,7 +227,7 @@ function renderMedia(s) {
 
     const v = s.video;
     const vBox = $("media-video");
-    const vKey = v ? v.cueId + ":" + v.file + ":" + !!v.muted : "";
+    const vKey = v ? v.cueId + ":" + v.file + ":" + !!v.muted + ":" + !!v.silent : "";
     if (cache.vKey !== vKey) {
         cache.vKey = vKey;
         vBox.textContent = "";
@@ -228,7 +235,7 @@ function renderMedia(s) {
         else {
             const line = el("div", "media-line");
             line.appendChild(el("span", v.muted ? "blocked" : "", "VIDEO " + v.file +
-                (v.muted ? " — SENZA AUDIO: clicca sul palco" : "") + " "));
+                (v.muted ? " — SENZA AUDIO: clicca sul palco" : "") + (v.silent ? " (muto)" : "") + " "));
             line.appendChild(el("span", "tm"));
             const bar = el("div", "bar"); bar.appendChild(el("i"));
             line.appendChild(bar);
@@ -361,7 +368,7 @@ document.addEventListener("keydown", (e) => {
     else if (e.key === "ArrowLeft") { e.preventDefault(); send("prev"); }
     else {
         const k = e.key.toLowerCase();
-        if (["w", "s", "p", "l"].includes(k)) send({ cmd: "key", key: k });
+        if (["w", "s", "p", "l", "a"].includes(k)) send({ cmd: "key", key: k });
     }
 });
 

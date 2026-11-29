@@ -9,7 +9,7 @@ const NOBARS = [null, null, null, null, null, null, null];
 const S = (o = {}) => ({ ...DEFAULT_STATE, ...o });
 
 test("defaults", () => {
-    assert.deepEqual(DEFAULT_STATE, { level: 50, power: true, chaos: false, image: null, bars: NOBARS });
+    assert.deepEqual(DEFAULT_STATE, { level: 50, power: true, chaos: false, amazonia: false, image: null, bars: NOBARS });
     assert.deepEqual(computeState([], 0), DEFAULT_STATE);
     assert.ok(Object.isFrozen(DEFAULT_STATE));
 });
