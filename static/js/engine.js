@@ -38,6 +38,18 @@ const TREND_BG_RATE1 = [0.9, 1.1];
 const TREND_BG_RATE2 = [2.1, 2.5];
 const TREND_BG_CHAOS = 0.8;       // extra amplitude factor per unit of chaos
 
+// Trend lines (v0.99b, §12.5): A = m + d, B = m - d with m = level*100*power.
+// d is soft-clamped: d = TREND_D_MAX * tanh(raw / TREND_D_MAX). The visible bound
+// is +-8, but app.js adds an independent jitter of +-2.5 (power*5) to each line,
+// so the engine reserves that headroom: TREND_D_MAX = 8 - 2.5 = 5.5.
+// In chaos the bound is lifted progressively: bound = D_MAX + chaos * TREND_CHAOS_BOUND.
+const TREND_D_MAX       = 5.5;
+const TREND_CHAOS_BOUND = 80;
+const TREND_SLOW_AMP    = 4.6;   // slow oscillators (breathing-modulated)
+const TREND_BG_AMP_D    = 4.6;   // fast level-independent oscillators
+const TREND_WOB_GAIN    = 0.42;  // wobble events scaled to the +-8 scale
+export const TREND_BOUND = 8;    // public: visible bound of |A - m|
+
 // Bars (v0.99): more movement than before.
 const BAR_NOISE_GAIN = 1.7;       // multiplier on the old per-bar noise amplitude
 const BAR_KICK_P     = 0.3;       // per tick, per bar: probability of a random kick
@@ -68,11 +80,13 @@ export class KPIEngine {
         this._barOsc = Array.from({ length: BAR_COUNT }, () =>
             ({ p1: Math.random() * 1000, p2: Math.random() * 1000 }));
         this.lastBars = new Array(BAR_COUNT).fill(0);   // last tick() bars (test hook)
+        this.lastTrend = { m: 0, d: 0 };                // last sampleTrend() (test hook)
         this._nextWob = Date.now() + this._rand(WOBBLE_GAP_MIN, WOBBLE_GAP_MAX) * 1000;
         this._noise = {};
         const keys = [
             "throughputA", "throughputB", "heartRate", "efficiency",
-            "load", "latency", "saturation", "pressure", "flowRate"
+            "load", "latency", "saturation", "pressure", "flowRate",
+            "bpSys", "bpDia"
         ];
         for (const k of keys) {
             this._noise[k] = {
@@ -249,30 +263,27 @@ export class KPIEngine {
     }
 
     // Continuous trend sample (called every ~50ms). dt in seconds.
+    // Mirrored lines around the exact mean m = level*100*power (see §12.5).
     sampleTrend(dt) {
         const L = this.level, P = this.power, C = this.chaos;
-        const cm = 1 + C * 6;
-        const trendAmp = (2.5 + this._breath() * 12) * P * cm;
-        const baseT = L * 100 * P;
-        // chaos spikes: same average rate as the old per-tick spikes
-        const spikeP = Math.min(1, dt / 0.5);
-
-        const s = (osc) => {
-            osc.p1 += dt * (0.06 + Math.random() * 0.02);
-            osc.p2 += dt * (0.14 + Math.random() * 0.03);
-            let v = (Math.sin(osc.p1) * 0.55 + Math.sin(osc.p2) * 0.30) * trendAmp;
-            if (C > 0.01 && Math.random() < spikeP) v += C * (Math.random() - 0.3) * 50;
-            // level-independent background noise (fast, always visible)
-            osc.p3 += dt * this._rand(TREND_BG_RATE1[0], TREND_BG_RATE1[1]);
-            osc.p4 += dt * this._rand(TREND_BG_RATE2[0], TREND_BG_RATE2[1]);
-            const bg = (Math.sin(osc.p3) * 0.62 + Math.sin(osc.p4) * 0.38)
-                     * TREND_BG_AMP * P * (1 + C * TREND_BG_CHAOS);
-            return baseT + v + bg;
-        };
-        return {
-            throughputA: s(this._trendNoise.A) + this._wobTrend("A"),
-            throughputB: s(this._trendNoise.B) + this._wobTrend("B"),
-        };
+        const m = L * 100 * P;
+        const osc = this._trendNoise.A;
+        osc.p1 += dt * (0.06 + Math.random() * 0.02) * 6;
+        osc.p2 += dt * (0.14 + Math.random() * 0.03) * 6;
+        osc.p3 += dt * this._rand(TREND_BG_RATE1[0], TREND_BG_RATE1[1]);
+        osc.p4 += dt * this._rand(TREND_BG_RATE2[0], TREND_BG_RATE2[1]);
+        const slow = (Math.sin(osc.p1) * 0.6 + Math.sin(osc.p2) * 0.4)
+                   * TREND_SLOW_AMP * (0.6 + this._breath() * 0.8);
+        const bg = (Math.sin(osc.p3) * 0.62 + Math.sin(osc.p4) * 0.38) * TREND_BG_AMP_D;
+        let raw = (slow + bg + this._wobTrend("A") * TREND_WOB_GAIN) * P;
+        if (C > 0.01) {
+            raw *= 1 + C * 5;
+            if (Math.random() < Math.min(1, dt / 0.5)) raw += C * (Math.random() - 0.3) * 50 * P;
+        }
+        const bound = TREND_D_MAX + C * TREND_CHAOS_BOUND;
+        const d = bound * Math.tanh(raw / bound);
+        this.lastTrend = { m, d };
+        return { throughputA: m + d, throughputB: m - d };
     }
 
     // Slow KPI snapshot (every 500ms) — uses the current smooth level.
@@ -310,6 +321,11 @@ export class KPIEngine {
         const saturation = (L * 75 + 15  + bn("saturation", 25 * cm) + spike(30)) * P + this._wobBar() + kick();
         const pressure   = (L * 25 + 60  + bn("pressure", 16 * cm) + spike(25)) * P + this._wobBar() + kick();
         const flowRate   = (L * 75 + 8   + bn("flowRate", 22 * cm) + spike(25)) * P + this._wobBar() + kick();
+        // blood pressure (§12.4): healthy 110/80, small rise with level
+        const L15 = Math.pow(L, 1.5);
+        const bpSys = (106 + 16 * L15 + n("bpSys", 2.2 * cm) + spike(30)) * P;
+        const bpDia = (76 + 8 * L15 + n("bpDia", 2.2 * cm) + spike(20)) * P;
+        // (throughputA follows the same mean m = baseT as the trend lines; bars keep their own noise)
         const throughputA = baseT + n("throughputA", trendAmp) + spike(50) + this._wobBar();
 
         const natural = [
@@ -342,6 +358,7 @@ export class KPIEngine {
             throughputB: baseT + n("throughputB", trendAmp) + spike(50),
             heartRate:   (70 + L * 50 + n("heartRate", 4) + spike(80)) * P,
             efficiency, load, latency, saturation, pressure, flowRate,
+            bpSys, bpDia,
             bars,
         };
     }

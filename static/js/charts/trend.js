@@ -8,6 +8,13 @@ const KPI_FILL  = "rgba(235,240,255,0.16)";
 const KPI_ALPHA = 0.16;                      // base alpha (peak raises it a bit)
 const KPI_PEAK_ALPHA = 0.30;
 
+// KPI value (§12.6): round(mean of the two lines) + jitter, sampled every ~3 s,
+// reached with a short count; a jump of the mean > KPI_JUMP refreshes at once.
+const KPI_SAMPLE_MS = 3000;
+const KPI_COUNT_MS  = 400;
+const KPI_JITTER    = 2;
+const KPI_JUMP      = 8;
+
 export class TrendChart {
     constructor(container) {
         this.maxPoints = 240;
@@ -17,6 +24,36 @@ export class TrendChart {
         this.chart.setOption(this._base());
         this._kpiFont = 0;
         this._calcFont();
+        this.kpiShown = 0;          // number currently displayed (test hook)
+        this.kpiChanges = 0;        // times the KPI target value changed (test hook)
+        this._kpiTarget = null;
+        this._kpiFrom = 0;
+        this._kpiT0 = 0;
+        this._kpiSampled = 0;
+    }
+
+    // Returns the KPI number to show now (updates kpiShown / kpiChanges).
+    _kpi(mean, power) {
+        var now = Date.now();
+        var due = this._kpiTarget === null || now - this._kpiSampled >= KPI_SAMPLE_MS;
+        if (!due && Math.abs(mean - this._kpiTarget) > KPI_JUMP) due = true;
+        if (due) {
+            var j = Math.round((Math.random() * 2 - 1) * KPI_JITTER * power);
+            var t = Math.max(0, Math.min(100, Math.round(mean) + j));
+            if (this._kpiTarget === null) {
+                this.kpiShown = t;
+            } else if (t !== this._kpiTarget) {
+                this.kpiChanges++;
+            }
+            this._kpiFrom = this.kpiShown;
+            this._kpiTarget = t;
+            this._kpiT0 = now;
+            this._kpiSampled = now;
+        }
+        var x = Math.min(1, (now - this._kpiT0) / KPI_COUNT_MS);
+        x = x * x * (3 - 2 * x);
+        this.kpiShown = Math.round(this._kpiFrom + (this._kpiTarget - this._kpiFrom) * x);
+        return this.kpiShown;
     }
 
     _calcFont() {
@@ -145,9 +182,7 @@ export class TrendChart {
             sA.lineStyle = { color: "#ff4757", shadowColor: "rgba(255,71,87,0.4)" };
             sB.lineStyle = { color: "#3742fa", shadowColor: "rgba(55,66,250,0.4)" };
         }
-        var avg = Math.round((kpis.throughputA + kpis.throughputB) / 2);
-        if (avg < 0) avg = 0;
-        if (avg > 100) avg = 100;
+        var avg = this._kpi((kpis.throughputA + kpis.throughputB) / 2, kpis.power ?? 1);
         var off = (kpis.power ?? 1) < 0.5;
 
         // "Reached 100": the ghost KPI pulses red <-> blue (still semi-transparent)

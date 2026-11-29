@@ -3,7 +3,9 @@ import { TrendChart } from "./charts/trend.js";
 import { ECGChart }   from "./charts/ecg.js";
 import { BarsChart }  from "./charts/bars.js";
 import { BrainChart } from "./charts/brain.js";
-import { MouthChart } from "./charts/mouth.js";
+import { BagaiChart } from "./charts/bagai.js";
+import { TowersChart } from "./charts/towers.js";
+import { HeartRateTile, PressureTile } from "./charts/vitals.js";
 import { OverlayFX }  from "./charts/overlay.js";
 import { Sequencer }  from "./show/sequencer.js";
 import { AudioManager } from "./show/audio.js";
@@ -15,20 +17,23 @@ import { FpsMeter }     from "./show/fps.js";
 var engine  = new KPIEngine();
 var overlay = new OverlayFX();
 
-/* one shared AudioContext: audio unlock + mouth analysers + voice routing */
+/* one shared AudioContext: audio unlock + BAGAI analyser + voice routing */
 var audioCtx = null;
 try {
     var AC = window.AudioContext || window.webkitAudioContext;
     if (AC) audioCtx = new AC();
 } catch (err) { audioCtx = null; }
 
-var mouth = new MouthChart(document.getElementById("mouth-container"), audioCtx);
+var bagai  = new BagaiChart(document.getElementById("bagai-container"), audioCtx);
+var towers = new TowersChart(document.getElementById("towers-container"));
+var hrTile = new HeartRateTile(document.getElementById("hr-container"));
+var bpTile = new PressureTile(document.getElementById("bp-container"));
 var charts = [
     new TrendChart(document.getElementById("trend-container")),
     new ECGChart(document.getElementById("ecg-container")),
     new BarsChart(document.getElementById("bars-container")),
     new BrainChart(document.getElementById("brain-container")),
-    mouth,
+    bagai, towers, hrTile, bpTile,
 ];
 
 /* ---------------- errors (last 20) ---------------- */
@@ -50,7 +55,7 @@ window.addEventListener("unhandledrejection", function(e) {
 
 /* ---------------- show modules ---------------- */
 var fps   = new FpsMeter();
-var audio = new AudioManager({ audioCtx: audioCtx, mouthInput: mouth.input, onError: addError, onChange: function() { requestStatus(); } });
+var audio = new AudioManager({ audioCtx: audioCtx, mouthInput: bagai.input, onError: addError, onChange: function() { requestStatus(); } });
 var video = new VideoPlayer({
     container: document.getElementById("video-layer"),
     onError: addError,
@@ -146,7 +151,7 @@ setInterval(function() { checkAudio(); sendStatusNow(); }, STATUS_EVERY_MS);
 /* ---------------- window.__viz ---------------- */
 var readyPromise = seq.load().then(function() { fps.reset(); requestStatus(); });
 window.__viz = {
-    engine: engine, charts: charts, mouth: mouth,
+    engine: engine, charts: charts, bagai: bagai, towers: towers, vitals: { hr: hrTile, bp: bpTile },
     seq: seq, audio: audio, video: video, image: image, fps: fps,
     errors: errors,
     status: buildStatus,
@@ -267,10 +272,13 @@ function frame(ts) {
             if (ts - lastTrendPush >= TREND_MS) {
                 var tdt = lastTrendPush ? (ts - lastTrendPush) / 1000 : TREND_MS / 1000;
                 var t = engine.sampleTrend(tdt);
-                var j = kpis.power * 5;   // level-independent background noise
+                // level-independent jitter, MIRRORED on the two lines (one goes up,
+                // the other down) so their mean stays exactly the level (§12.5);
+                // engine keeps |d| <= 5.5, so |d + jit| <= 8.
+                var jit = (Math.random() - 0.5) * kpis.power * 5;
                 charts[0].update({
-                    throughputA: t.throughputA + (Math.random() - 0.5) * j,
-                    throughputB: t.throughputB + (Math.random() - 0.5) * j,
+                    throughputA: t.throughputA + jit,
+                    throughputB: t.throughputB - jit,
                     chaos: kpis.chaos,
                     power: kpis.power,
                     peak:  kpis.peak,
@@ -285,7 +293,10 @@ function frame(ts) {
 
             charts[1].update(kpis);
             charts[3].update(kpis);
-            mouth.update(kpis);
+            bagai.update(kpis);
+            towers.update(kpis);
+            hrTile.update(kpis);
+            bpTile.update(kpis);
             overlay.update(kpis);
         }
     } catch (err) {

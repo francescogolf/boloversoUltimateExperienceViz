@@ -247,6 +247,8 @@ class E2EBase(unittest.TestCase):
         page = self.new_page()
         page.goto(self.base + "/")
         if wait_ready:
+            # the stage watchdog reloads the page if the modules did not start
+            page.wait_for_function("() => typeof window.__viz !== 'undefined'", timeout=15000)
             page.evaluate("__viz.ready")
         return page
 
