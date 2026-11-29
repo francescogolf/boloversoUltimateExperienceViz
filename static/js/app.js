@@ -3,6 +3,7 @@ import { TrendChart } from "./charts/trend.js";
 import { ECGChart }   from "./charts/ecg.js";
 import { BarsChart }  from "./charts/bars.js";
 import { BrainChart } from "./charts/brain.js";
+import { MouthChart } from "./charts/mouth.js";
 import { OverlayFX }  from "./charts/overlay.js";
 import { Sequencer }  from "./show/sequencer.js";
 import { AudioManager } from "./show/audio.js";
@@ -14,11 +15,20 @@ import { FpsMeter }     from "./show/fps.js";
 var engine  = new KPIEngine();
 var overlay = new OverlayFX();
 
+/* one shared AudioContext: audio unlock + mouth analysers + voice routing */
+var audioCtx = null;
+try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+} catch (err) { audioCtx = null; }
+
+var mouth = new MouthChart(document.getElementById("mouth-container"), audioCtx);
 var charts = [
     new TrendChart(document.getElementById("trend-container")),
     new ECGChart(document.getElementById("ecg-container")),
     new BarsChart(document.getElementById("bars-container")),
     new BrainChart(document.getElementById("brain-container")),
+    mouth,
 ];
 
 /* ---------------- errors (last 20) ---------------- */
@@ -40,7 +50,7 @@ window.addEventListener("unhandledrejection", function(e) {
 
 /* ---------------- show modules ---------------- */
 var fps   = new FpsMeter();
-var audio = new AudioManager({ onError: addError, onChange: function() { requestStatus(); } });
+var audio = new AudioManager({ audioCtx: audioCtx, mouthInput: mouth.input, onError: addError, onChange: function() { requestStatus(); } });
 var video = new VideoPlayer({
     container: document.getElementById("video-layer"),
     onError: addError,
@@ -58,11 +68,6 @@ var seq = new Sequencer({
 var link = new Link("viz-show");
 
 /* ---------------- audio unlock ---------------- */
-var audioCtx = null;
-try {
-    var AC = window.AudioContext || window.webkitAudioContext;
-    if (AC) audioCtx = new AC();
-} catch (err) { audioCtx = null; }
 var audioUnlocked = false;
 // Discreet stage hint (bottom-right, dim) shown only while sound is locked.
 var lockHint = document.createElement("div");
@@ -79,13 +84,14 @@ function checkAudio() {
 }
 // A gesture on the stage: unlock audio and start what the autoplay policy blocked.
 function tryUnlock() {
-    try { audio.resumeBlocked(); video.resumeBlocked(); } catch (err) { /* ignore */ }
+    // resume the context FIRST: routed elements are silent while it is suspended
     if (audioCtx && audioCtx.state !== "running") {
         try {
             var p = audioCtx.resume();
             if (p && p.then) p.then(checkAudio, checkAudio);
         } catch (err) { /* ignore */ }
     }
+    try { audio.resumeBlocked(); video.resumeBlocked(); } catch (err) { /* ignore */ }
     checkAudio();
 }
 checkAudio();
@@ -109,7 +115,8 @@ function buildStatus() {
         total: seq.events.length,
         title: seq.title || "",
         state: { level: seq.state.level, power: seq.state.power, chaos: seq.state.chaos, image: seq.state.image },
-        engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos), peak: r2(engine.peak) },
+        engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos), peak: r2(engine.peak),
+                  barHold: engine.barHold ? engine.barHold.slice() : null },
         audio: audio.status(),
         video: video.status(),
         fps: Math.round(fps.fps * 10) / 10,
@@ -139,7 +146,7 @@ setInterval(function() { checkAudio(); sendStatusNow(); }, STATUS_EVERY_MS);
 /* ---------------- window.__viz ---------------- */
 var readyPromise = seq.load().then(function() { fps.reset(); requestStatus(); });
 window.__viz = {
-    engine: engine, charts: charts,
+    engine: engine, charts: charts, mouth: mouth,
     seq: seq, audio: audio, video: video, image: image, fps: fps,
     errors: errors,
     status: buildStatus,
@@ -190,6 +197,18 @@ link.onCommand(function(m) {
             case "goto": seq.goto(m.index); break;
             case "key":
                 if (typeof m.key === "string") { manualKey(m.key.toLowerCase()); requestStatus(); }
+                break;
+            case "bar":
+                if (typeof engine.setBarHold === "function") {
+                    var b = Number(m.bar);
+                    var val = (m.value == null) ? null : Number(m.value);
+                    if (b === 0 && val === null) {
+                        for (var bi = 0; bi < 7; bi++) engine.setBarHold(bi, null);
+                    } else if (b >= 1 && b <= 7) {
+                        engine.setBarHold(b - 1, val);
+                    }
+                    requestStatus();
+                }
                 break;
             case "reload": seq.reload(); break;
             case "stopAllMedia": seq.stopAllMedia(); break;
@@ -248,7 +267,7 @@ function frame(ts) {
             if (ts - lastTrendPush >= TREND_MS) {
                 var tdt = lastTrendPush ? (ts - lastTrendPush) / 1000 : TREND_MS / 1000;
                 var t = engine.sampleTrend(tdt);
-                var j = kpis.level * kpis.power * 2;
+                var j = kpis.power * 5;   // level-independent background noise
                 charts[0].update({
                     throughputA: t.throughputA + (Math.random() - 0.5) * j,
                     throughputB: t.throughputB + (Math.random() - 0.5) * j,
@@ -266,6 +285,7 @@ function frame(ts) {
 
             charts[1].update(kpis);
             charts[3].update(kpis);
+            mouth.update(kpis);
             overlay.update(kpis);
         }
     } catch (err) {

@@ -1,7 +1,12 @@
 // Scrolling dual trend lines — full-width, top panel.
 // Red (throughputA) + Blue (throughputB), axes visible, perturbation scales with level.
 
-const KPI_FONT = 48;   // px — KPI number size (was 32, +50%)
+// KPI: giant, semi-transparent number BEHIND the lines. Size is relative to the
+// panel height (recomputed on resize), never larger than what fits the width.
+const KPI_FRAC  = 0.5;                       // font size / panel height
+const KPI_FILL  = "rgba(235,240,255,0.16)";
+const KPI_ALPHA = 0.16;                      // base alpha (peak raises it a bit)
+const KPI_PEAK_ALPHA = 0.30;
 
 export class TrendChart {
     constructor(container) {
@@ -10,6 +15,13 @@ export class TrendChart {
         this.dataB = [];
         this.chart = echarts.init(container);
         this.chart.setOption(this._base());
+        this._kpiFont = 0;
+        this._calcFont();
+    }
+
+    _calcFont() {
+        const h = this.chart.getHeight() || 300, w = this.chart.getWidth() || 600;
+        this._kpiFont = Math.max(24, Math.round(Math.min(h * KPI_FRAC, w / 2.7)));
     }
 
     _base() {
@@ -36,30 +48,35 @@ export class TrendChart {
                 axisLabel: { color: "#555", fontSize: 10, formatter: "{value}%" },
                 splitLine: { lineStyle: { color: "#1a1a1a" } },
             },
-            // KPI: bottom-center of the trend panel, above the x axis
+            // KPI: centered, giant, semi-transparent, z below the series (z 2)
             graphic: [{
                 type: "text",
                 left: "center",
-                bottom: 40,
-                z: 100,
+                top: "middle",
+                z: 1,
+                silent: true,
                 style: {
                     text: "",
-                    fill: "#fff",
-                    fontSize: KPI_FONT,
+                    fill: KPI_FILL,
+                    fontSize: 200,
                     fontWeight: "bold",
                     fontFamily: "monospace",
+                    textAlign: "center",
+                    textVerticalAlign: "middle",
                 },
             }, {
                 type: "text",
                 left: "center",
-                bottom: 40 + KPI_FONT + 8,
+                top: "14%",
                 z: 100,
+                silent: true,
                 style: {
                     text: "",
                     fill: "#ff3333",
-                    fontSize: 14,
+                    fontSize: 28,
                     fontWeight: "bold",
                     fontFamily: "monospace",
+                    textAlign: "center",
                 },
             }],
             series: [
@@ -133,21 +150,19 @@ export class TrendChart {
         if (avg > 100) avg = 100;
         var off = (kpis.power ?? 1) < 0.5;
 
-        // "Reached 100": the KPI grows, glows and pulses red ↔ blue
+        // "Reached 100": the ghost KPI pulses red <-> blue (still semi-transparent)
         var peak = kpis.peak || 0;
         if (peak > 0.5) avg = 100;
-        var kpiStyle = { text: avg + "%" };
+        var F = this._kpiFont;
+        var kpiStyle = { text: avg + "%", fontSize: F, shadowBlur: 0 };
         if (peak > 0.02) {
             var beat = 0.5 + 0.5 * Math.sin(Date.now() / 260);   // ~1.6 Hz pulse
             var glow = TrendChart._mix("#ff4757", "#3742fa", beat);
-            kpiStyle.fill = TrendChart._mix("#ffffff", glow, peak);
-            kpiStyle.fontSize = Math.round(KPI_FONT * (1 + peak * (0.5 + beat * 0.19)));
-            kpiStyle.shadowColor = glow;
-            kpiStyle.shadowBlur = peak * (18 + beat * 22);
+            var a = KPI_ALPHA + (KPI_PEAK_ALPHA - KPI_ALPHA) * peak;
+            kpiStyle.fill = TrendChart._rgba(TrendChart._mix("#ebf0ff", glow, peak), a);
+            kpiStyle.fontSize = Math.round(F * (1 + peak * 0.06 * beat));
         } else {
-            kpiStyle.fill = "#fff";
-            kpiStyle.fontSize = KPI_FONT;
-            kpiStyle.shadowBlur = 0;
+            kpiStyle.fill = KPI_FILL;
         }
 
         this.chart.setOption({
@@ -160,6 +175,11 @@ export class TrendChart {
         });
     }
 
+    static _rgba(hex, a) {
+        var p = parseInt(hex.slice(1), 16);
+        return "rgba(" + ((p >> 16) & 255) + "," + ((p >> 8) & 255) + "," + (p & 255) + "," + a + ")";
+    }
+
     static _mix(a, b, t) {
         var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
         var r = Math.round(((pa >> 16) & 255) * (1 - t) + ((pb >> 16) & 255) * t);
@@ -170,5 +190,6 @@ export class TrendChart {
 
     resize() {
         this.chart.resize();
+        this._calcFont();
     }
 }

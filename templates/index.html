@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VIZ</title>
+    <title>B.A.G.A.I. v0.99</title>
     <link rel="icon" href="data:,">
     <script src="/static/vendor/echarts.min.js"></script>
     <style>
@@ -16,17 +16,23 @@
         #dashboard {
             width: 100%; height: 100%;
             display: grid;
-            grid-template-rows: 60% 40%;
-            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-columns: 2fr 1fr;
+            grid-template-rows: 1fr 1fr 1fr;
             gap: 4px;
             padding: 4px;
         }
-        #trend-container { grid-column: 1 / -1; }
+        #trend-container { grid-column: 1; grid-row: 1 / 3; }
+        #mouth-container { grid-column: 1; grid-row: 3; }
+        #brain-container { grid-column: 2; grid-row: 1; }
+        #ecg-container   { grid-column: 2; grid-row: 2; }
+        #bars-container  { grid-column: 2; grid-row: 3; }
         .chart-box {
             width: 100%;
             height: 100%;
+            min-width: 0; min-height: 0;
             position: relative;
             overflow: hidden;
+            border: 1px solid #1e1e28;
         }
         #video-layer, #image-layer {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
@@ -39,8 +45,9 @@
 <body>
     <div id="dashboard">
         <div id="trend-container" class="chart-box"></div>
-        <div id="ecg-container" class="chart-box"></div>
+        <div id="mouth-container" class="chart-box"></div>
         <div id="brain-container" class="chart-box"></div>
+        <div id="ecg-container" class="chart-box"></div>
         <div id="bars-container" class="chart-box"></div>
     </div>
     <div id="video-layer"></div>
