@@ -1,0 +1,171 @@
+// Show model — PURE module (no DOM, no browser APIs).
+// Shared by stage (index.html), regia and editor, and unit-tested with
+// `node --test tests/unit`. This file is the contract: see GENIE/05-show.md.
+//
+// cursor = number of events already executed (0..events.length).
+//   ArrowRight: execute events[cursor], cursor++
+//   ArrowLeft : cursor--, undo events[cursor]
+
+export const EXT = {
+    audio: [".wav", ".mp3", ".ogg"],
+    video: [".mkv", ".mp4", ".webm"],
+    image: [".png", ".jpg", ".jpeg", ".webp", ".gif"],
+};
+
+// Event types: label (Italian, for UI), media kind (if any), fields.
+export const EVENT_TYPES = {
+    level:      { label: "LIVELLO",          kind: null },
+    power:      { label: "POWER",            kind: null },
+    chaos:      { label: "CHAOS",            kind: null },
+    audio_play: { label: "AUDIO ▶",     kind: "audio" },
+    audio_stop: { label: "AUDIO ■",     kind: null },
+    video_play: { label: "VIDEO ▶",     kind: "video" },
+    video_stop: { label: "VIDEO ■",     kind: null },
+    image_show: { label: "IMMAGINE",         kind: "image" },
+    image_hide: { label: "NASCONDI IMMAGINE", kind: null },
+};
+
+// Matches the engine's start-up state (engine.js: level 0.5, power on, chaos off).
+export const DEFAULT_STATE = Object.freeze({
+    level: 50,       // 1..100 (engine targetLevel = level / 100)
+    power: true,
+    chaos: false,
+    image: null,     // file name of the image currently covering the stage
+});
+
+// Level the engine falls back to after POWER ON (from off) / CHAOS OFF (from on),
+// mirroring the manual P / L keys.
+export const RESET_LEVEL = 30;
+
+// Events that remove a visible image (audio events and video_stop do not).
+const CLEARS_IMAGE = new Set(["level", "power", "chaos", "video_play", "image_hide"]);
+
+export function kindOf(file) {
+    if (typeof file !== "string") return null;
+    const f = file.toLowerCase();
+    for (const k of Object.keys(EXT)) {
+        if (EXT[k].some((e) => f.endsWith(e))) return k;
+    }
+    return null;
+}
+
+// Pure transition. Never mutates `state`. Unknown/invalid events leave state as is.
+export function applyEvent(state, ev) {
+    const s = { ...state };
+    if (!ev || typeof ev !== "object") return s;
+    if (CLEARS_IMAGE.has(ev.type)) s.image = null;
+    switch (ev.type) {
+        case "level":
+            if (Number.isFinite(ev.value)) s.level = clampLevel(ev.value);
+            break;
+        case "power":
+            if (ev.on === true) {
+                if (!state.power) s.level = RESET_LEVEL;
+                s.power = true;
+            } else if (ev.on === false) {
+                s.power = false;
+            }
+            break;
+        case "chaos":
+            if (ev.on === true) {
+                s.chaos = true;
+            } else if (ev.on === false) {
+                if (state.chaos) s.level = RESET_LEVEL;
+                s.chaos = false;
+            }
+            break;
+        case "image_show":
+            if (typeof ev.file === "string" && ev.file) s.image = ev.file;
+            break;
+        default:
+            break;
+    }
+    return s;
+}
+
+// State after executing events[0 .. cursor).
+export function computeState(events, cursor) {
+    let s = { ...DEFAULT_STATE };
+    if (!Array.isArray(events)) return s;
+    const n = Math.max(0, Math.min(cursor | 0, events.length));
+    for (let i = 0; i < n; i++) s = applyEvent(s, events[i]);
+    return s;
+}
+
+export function clampLevel(v) {
+    return Math.max(1, Math.min(100, Math.round(v)));
+}
+
+// Human summary for lists ("LIVELLO 80", "AUDIO ▶ intro.mp3 (sovrapponi)").
+export function describeEvent(ev) {
+    if (!ev || !EVENT_TYPES[ev.type]) return "?";
+    const t = EVENT_TYPES[ev.type].label;
+    switch (ev.type) {
+        case "level": return t + " " + ev.value;
+        case "power":
+        case "chaos": return t + " " + (ev.on ? "ON" : "OFF");
+        case "audio_play":
+            return t + " " + ev.file + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") +
+                (ev.loop ? ", loop" : "") + ")";
+        case "video_play":
+        case "image_show": return t + " " + ev.file;
+        default: return t;
+    }
+}
+
+// Structural validation of one event. Returns a list of Italian error strings.
+// Media existence is NOT checked here (server warns about missing files).
+export function validateEvent(ev) {
+    const errs = [];
+    if (!ev || typeof ev !== "object" || Array.isArray(ev)) return ["evento non valido"];
+    if (typeof ev.id !== "string" || !ev.id) errs.push("id mancante");
+    const meta = EVENT_TYPES[ev.type];
+    if (!meta) return errs.concat(["tipo sconosciuto: " + ev.type]);
+    if (ev.label !== undefined && typeof ev.label !== "string") errs.push("label deve essere testo");
+    if (ev.notes !== undefined && typeof ev.notes !== "string") errs.push("notes deve essere testo");
+    if (ev.type === "level") {
+        if (!Number.isInteger(ev.value) || ev.value < 1 || ev.value > 100)
+            errs.push("value deve essere un intero 1..100");
+    }
+    if (ev.type === "power" || ev.type === "chaos") {
+        if (typeof ev.on !== "boolean") errs.push("on deve essere true/false");
+    }
+    if (meta.kind) {
+        if (typeof ev.file !== "string" || !ev.file) errs.push("file mancante");
+        else if (/[\\/]/.test(ev.file) || ev.file.startsWith(".")) errs.push("file: solo nome, senza percorso");
+        else if (kindOf(ev.file) !== meta.kind) errs.push("file: estensione non valida per " + meta.kind);
+    }
+    if (ev.type === "audio_play") {
+        if (ev.mode !== undefined && ev.mode !== "overlay" && ev.mode !== "replace")
+            errs.push("mode deve essere overlay o replace");
+        if (ev.loop !== undefined && typeof ev.loop !== "boolean") errs.push("loop deve essere true/false");
+    }
+    if (ev.type === "audio_play" || ev.type === "video_play") {
+        if (ev.volume !== undefined &&
+            (typeof ev.volume !== "number" || !(ev.volume >= 0 && ev.volume <= 1)))
+            errs.push("volume deve essere 0..1");
+    }
+    return errs;
+}
+
+// Whole-show validation. Returns [{index, id, errors:[...]}] plus top-level errors at index -1.
+export function validateShow(show) {
+    const out = [];
+    if (!show || typeof show !== "object" || !Array.isArray(show.events)) {
+        return [{ index: -1, id: null, errors: ["show.events deve essere una lista"] }];
+    }
+    const seen = new Set();
+    show.events.forEach((ev, i) => {
+        const errs = validateEvent(ev);
+        if (ev && typeof ev.id === "string") {
+            if (seen.has(ev.id)) errs.push("id duplicato");
+            seen.add(ev.id);
+        }
+        if (errs.length) out.push({ index: i, id: ev && ev.id, errors: errs });
+    });
+    return out;
+}
+
+export function newEventId() {
+    return "c_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}

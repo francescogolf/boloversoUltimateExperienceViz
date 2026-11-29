@@ -4,6 +4,12 @@ import { ECGChart }   from "./charts/ecg.js";
 import { BarsChart }  from "./charts/bars.js";
 import { BrainChart } from "./charts/brain.js";
 import { OverlayFX }  from "./charts/overlay.js";
+import { Sequencer }  from "./show/sequencer.js";
+import { AudioManager } from "./show/audio.js";
+import { VideoPlayer }  from "./show/video.js";
+import { ImageLayer }   from "./show/image.js";
+import { Link }         from "./show/link.js";
+import { FpsMeter }     from "./show/fps.js";
 
 var engine  = new KPIEngine();
 var overlay = new OverlayFX();
@@ -15,61 +21,253 @@ var charts = [
     new BrainChart(document.getElementById("brain-container")),
 ];
 
-// debug handle (console): window.__viz.engine / .charts
-window.__viz = { engine: engine, charts: charts };
+/* ---------------- errors (last 20) ---------------- */
+var errors = [];
+function addError(msg, cueId) {
+    msg = String(msg);
+    errors.push({ ts: Date.now(), msg: msg, cueId: cueId == null ? null : cueId });
+    if (errors.length > 20) errors.shift();
+    console.warn("[viz]", msg, cueId == null ? "" : "(cue " + cueId + ")");
+    requestStatus();
+}
+window.addEventListener("error", function(e) {
+    addError("window error: " + (e.message || e.error), null);
+});
+window.addEventListener("unhandledrejection", function(e) {
+    var r = e.reason;
+    addError("unhandled rejection: " + (r && r.message || r), null);
+});
 
+/* ---------------- show modules ---------------- */
+var fps   = new FpsMeter();
+var audio = new AudioManager({ onError: addError, onChange: function() { requestStatus(); } });
+var video = new VideoPlayer({
+    container: document.getElementById("video-layer"),
+    onError: addError,
+    onEnded: function(cueId) { seq.videoEnded(cueId); requestStatus(); },
+});
+var image = new ImageLayer({
+    container: document.getElementById("image-layer"),
+    onError: addError,
+});
+var seq = new Sequencer({
+    engine: engine, audio: audio, video: video, image: image,
+    onError: addError,
+    onChange: function() { requestStatus(); },
+});
+var link = new Link("viz-show");
+
+/* ---------------- audio unlock ---------------- */
+var audioCtx = null;
+try {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+} catch (err) { audioCtx = null; }
+var audioUnlocked = false;
+// Discreet stage hint (bottom-right, dim) shown only while sound is locked.
+var lockHint = document.createElement("div");
+lockHint.id = "audio-lock-hint";
+lockHint.textContent = "♪ clic per abilitare l'audio";
+lockHint.style.cssText = "position:fixed;right:10px;bottom:8px;z-index:1200;pointer-events:none;" +
+    "font:11px monospace;color:#555;letter-spacing:1px;display:none";
+document.body.appendChild(lockHint);
+function checkAudio() {
+    var ua = navigator.userActivation;
+    audioUnlocked = (!!audioCtx && audioCtx.state === "running") || !!(ua && ua.hasBeenActive);
+    var want = audioUnlocked ? "none" : "block";
+    if (lockHint.style.display !== want) lockHint.style.display = want;   // DOM write only on change
+}
+// A gesture on the stage: unlock audio and start what the autoplay policy blocked.
+function tryUnlock() {
+    try { audio.resumeBlocked(); video.resumeBlocked(); } catch (err) { /* ignore */ }
+    if (audioCtx && audioCtx.state !== "running") {
+        try {
+            var p = audioCtx.resume();
+            if (p && p.then) p.then(checkAudio, checkAudio);
+        } catch (err) { /* ignore */ }
+    }
+    checkAudio();
+}
+checkAudio();
+
+/* ---------------- render pause ---------------- */
+var renderPaused = false;
+var needResize = false;
+
+/* ---------------- status (throttled) ---------------- */
+var STATUS_MIN_MS = 100;
+var STATUS_EVERY_MS = 250;
+var lastStatusAt = 0;
+var statusTimer = null;
+
+function r2(x) { return Math.round((+x || 0) * 100) / 100; }
+
+function buildStatus() {
+    return {
+        type: "status",
+        cursor: seq.cursor,
+        total: seq.events.length,
+        title: seq.title || "",
+        state: { level: seq.state.level, power: seq.state.power, chaos: seq.state.chaos, image: seq.state.image },
+        engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos), peak: r2(engine.peak) },
+        audio: audio.status(),
+        video: video.status(),
+        fps: Math.round(fps.fps * 10) / 10,
+        fpsMin: Math.round(fps.min * 10) / 10,
+        audioUnlocked: audioUnlocked,
+        renderPaused: renderPaused,
+        errors: errors.slice(),
+        showError: seq.showError,
+    };
+}
+
+function sendStatusNow() {
+    if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
+    lastStatusAt = performance.now();
+    try { link.sendStatus(buildStatus()); } catch (err) { console.warn("[viz] status error", err); }
+}
+
+// Coalesce bursts: never more than one status per STATUS_MIN_MS.
+function requestStatus() {
+    if (statusTimer) return;
+    var wait = STATUS_MIN_MS - (performance.now() - lastStatusAt);
+    if (wait <= 0) { sendStatusNow(); return; }
+    statusTimer = setTimeout(sendStatusNow, wait);
+}
+setInterval(function() { checkAudio(); sendStatusNow(); }, STATUS_EVERY_MS);
+
+/* ---------------- window.__viz ---------------- */
+var readyPromise = seq.load().then(function() { fps.reset(); requestStatus(); });
+window.__viz = {
+    engine: engine, charts: charts,
+    seq: seq, audio: audio, video: video, image: image, fps: fps,
+    errors: errors,
+    status: buildStatus,
+    ready: readyPromise,
+    get renderPaused() { return renderPaused; },
+};
+
+/* ---------------- keyboard ---------------- */
+function manualKey(k) {
+    if (k === "w") engine.nudge(+1);
+    else if (k === "s") engine.nudge(-1);
+    else if (k === "p") engine.togglePower();
+    else if (k === "l") engine.toggleChaos();
+}
+
+function toggleFullscreen() {
+    try {
+        if (document.fullscreenElement) {
+            var a = document.exitFullscreen();
+            if (a && a.catch) a.catch(function() {});
+        } else {
+            var b = document.documentElement.requestFullscreen();
+            if (b && b.catch) b.catch(function() {});
+        }
+    } catch (err) { /* ignore */ }
+}
+
+document.addEventListener("keydown", function(e) {
+    tryUnlock();
+    if (e.repeat) return;
+    var key = e.key;
+    if (!key) return;
+    if (key === "ArrowRight") { e.preventDefault(); seq.next(); return; }
+    if (key === "ArrowLeft")  { e.preventDefault(); seq.prev(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var k = key.toLowerCase();
+    if (k === "f") { toggleFullscreen(); return; }
+    manualKey(k);
+});
+document.addEventListener("pointerdown", tryUnlock);
+
+/* ---------------- link commands ---------------- */
+link.onCommand(function(m) {
+    try {
+        switch (m.cmd) {
+            case "next": seq.next(); break;
+            case "prev": seq.prev(); break;
+            case "goto": seq.goto(m.index); break;
+            case "key":
+                if (typeof m.key === "string") { manualKey(m.key.toLowerCase()); requestStatus(); }
+                break;
+            case "reload": seq.reload(); break;
+            case "stopAllMedia": seq.stopAllMedia(); break;
+            case "ping": sendStatusNow(); break;
+            default: break;
+        }
+    } catch (err) { addError("cmd " + m.cmd + ": " + (err && err.message || err), null); }
+});
+
+/* ---------------- main loop ---------------- */
 var kpis          = engine.tick();
 var lastFrame     = 0;
 var lastTick      = 0;
 var lastTrendPush = 0;
 var TREND_MS      = 50;
 
-document.addEventListener("keydown", function(e) {
-    var k = e.key.toLowerCase();
-    if (k === "w") engine.nudge(+1);
-    if (k === "s") engine.nudge(-1);
-    if (k === "p") engine.togglePower();
-    if (k === "l") engine.toggleChaos();
-});
-
 function frame(ts) {
     try {
+        fps.tick(ts);
         var dt = lastFrame ? (ts - lastFrame) / 1000 : 0;
         lastFrame = ts;
 
         // smooth easing every frame (level / power / chaos / peak)
         engine.step(dt);
 
-        if (ts - lastTick >= 500) {
+        video.tick();
+
+        var paused = video.covering || image.covering;
+        var resumed = false;
+        if (paused !== renderPaused) {
+            renderPaused = paused;
+            if (!paused) {
+                // back from a covered stage: avoid dt jumps / stale sizes
+                lastTrendPush = ts;
+                resumed = true;
+                if (needResize) {
+                    needResize = false;
+                    charts.forEach(function(c) { c.resize(); });
+                    overlay.resize();
+                }
+            }
+            requestStatus();
+        }
+
+        var tickDue = ts - lastTick >= 500;
+        if (tickDue) {
             kpis = engine.tick();
-            charts[2].update(kpis);
             lastTick = ts;
         }
         // keep the smooth state live between ticks
         Object.assign(kpis, engine.live());
 
-        if (ts - lastTrendPush >= TREND_MS) {
-            var tdt = lastTrendPush ? (ts - lastTrendPush) / 1000 : TREND_MS / 1000;
-            var t = engine.sampleTrend(tdt);
-            var j = kpis.level * kpis.power * 2;
-            charts[0].update({
-                throughputA: t.throughputA + (Math.random() - 0.5) * j,
-                throughputB: t.throughputB + (Math.random() - 0.5) * j,
-                chaos: kpis.chaos,
-                power: kpis.power,
-                peak:  kpis.peak,
-            });
-            lastTrendPush = ts;
-        }
+        if (!paused) {
+            if (tickDue || resumed) charts[2].update(kpis);
 
-        // Bars: also update on fast cadence during chaos
-        if ((kpis.chaos || 0) > 0.5) {
-            charts[2].update(kpis);
-        }
+            if (ts - lastTrendPush >= TREND_MS) {
+                var tdt = lastTrendPush ? (ts - lastTrendPush) / 1000 : TREND_MS / 1000;
+                var t = engine.sampleTrend(tdt);
+                var j = kpis.level * kpis.power * 2;
+                charts[0].update({
+                    throughputA: t.throughputA + (Math.random() - 0.5) * j,
+                    throughputB: t.throughputB + (Math.random() - 0.5) * j,
+                    chaos: kpis.chaos,
+                    power: kpis.power,
+                    peak:  kpis.peak,
+                });
+                lastTrendPush = ts;
+            }
 
-        charts[1].update(kpis);
-        charts[3].update(kpis);
-        overlay.update(kpis);
+            // Bars: also update on fast cadence during chaos
+            if (!tickDue && (kpis.chaos || 0) > 0.5) {
+                charts[2].update(kpis);
+            }
+
+            charts[1].update(kpis);
+            charts[3].update(kpis);
+            overlay.update(kpis);
+        }
     } catch (err) {
         console.error("frame error:", err);
     }
@@ -79,6 +277,7 @@ function frame(ts) {
 requestAnimationFrame(frame);
 
 window.addEventListener("resize", function() {
+    if (renderPaused) { needResize = true; return; }
     charts.forEach(function(c) { c.resize(); });
     overlay.resize();
 });
