@@ -258,3 +258,50 @@ Rumore di fondo più forte e **indipendente dal livello** (anche a livello 0/100
 - Engine: `setBarHold(i0, value|null)` (i0 0..6, value 0..100). La barra agganciata **continua a oscillare** attorno al livello scelto (rumore proprio, scalato da power e amplificato in chaos), raggiunge il livello con una transizione morbida (~1.5 s) e torna morbidamente ai valori naturali quando viene rilasciata. Il calcolo dei 7 valori si sposta nell'engine: `kpis.bars` = array di 7 valori 0..100 finali; `bars.js` li disegna.
 - Sequencer: avanti applica le barre cambiate (+ la barra dell'evento), undo/goto/reload applicano tutto `state.bars`.
 - Regia: pannello "Barre" con scelta barra 1..7, slider/numero 0..100, "Imposta", "Rilascia", "Rilascia tutte" → `{type:"cmd",cmd:"bar",bar:1..7,value:0..100|null}` e `{cmd:"bar",bar:0,value:null}` (tutte). È un override live come W/S (non entra in sequenza; un undo ripristina lo stato della sequenza). Lo status espone `engine.barHold` (array di 7, `null` o 0..100).
+
+---
+
+## 12. v0.99b — BAGAI voce, torri, vitali (contratto)
+
+Spunti presi da un mockup esterno (`bagai.html`, solo per l'idea grafica: i suoi testi NON vanno usati). Sfondo del palco **sempre nero `#000`**.
+
+### 12.1 Layout (1C rivisto)
+Griglia 4 colonne `1fr 1fr 1fr 1.25fr`, 3 righe `1fr 0.42fr 0.95fr`, gap 4px, bordi `#1e1e28`:
+
+```
+┌──────────────────────────────────────┬──────────────┐
+│                                      │ BAGAI · voce │  riga 1
+│  trend rosso/blu + KPI gigante       │  (occhio +   │
+│                                      │   barrette)  │
+│                                      ├──────┬───────┤
+│                                      │battito│pressione│ riga 2 (bassa)
+├─────────┬─────────┬─────────┬────────┴──────┴───────┤
+│  TORRI  │ CERVELLO│  BARRE  │        ECG            │  riga 3
+└─────────┴─────────┴─────────┴───────────────────────┘
+```
+ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiacenti.
+
+### 12.2 BAGAI · voce (`static/js/charts/bagai.js`, sostituisce `mouth.js`)
+- Occhio "HAL 9000": cerchi concentrici (anello esterno `#151c3a` bordo `#2a3a72`, poi `#3a0a12`, `#8a1420`, `#d8202f`, `#ff8a93`, pupilla blu `#4d7dff`, riflesso bianco semitrasparente) su fondo nero. I raggi interni pulsano con il volume (RMS) dell'audio che anima BAGAI; a riposo un respiro lentissimo appena percettibile.
+- Sotto l'occhio una fila di **~48 barrette verticali** simmetriche rispetto a una linea orizzontale, alternate rosso `#ff3b4a` (bassi) / blu `#4d7dff` (acuti), con inviluppo a campana (centrali più alte). Altezze da `AnalyserNode` (spettro, bin logaritmici: rosse dalla banda bassa ~40–500 Hz, blu dalla banda alta ~1.5–8 kHz), auto-gain e smoothing come la bocca v0.99 (soglie basse: anche audio molto piano muove le barre). Silenzio = barrette minime (2 px) immobili.
+- Nome `B.A.G.A.I.` (ciano `#19e3ff`) + `v0.99` (viola `#a259ff`) in basso a sinistra del box. Nessun altro testo.
+- Stessa catena Web Audio della bocca (`AudioManager` → `input`), stesso flag `audio_play.mouth` (in editor l'etichetta diventa "anima BAGAI (voce)"). Hook test `__viz.bagai` con `levelLow`, `levelHigh`, `active`, `eyeScale`.
+- Canvas unico, barre disegnate con `fillRect` (niente allocazioni per frame), glow leggero solo sull'occhio (sprite pre-renderizzato o gradiente creato una volta).
+
+### 12.3 Torri (`static/js/charts/towers.js`)
+- Proporzioni reali: **Garisenda** 48 m, pendenza ≈ 4° verso **sinistra**, **rossa** `#ff4757`, a **sinistra**; **Asinelli** 97,2 m, pendenza ≈ 1,3° verso **destra**, **blu** `#3742fa`, a **destra**. Larghezze di base reali circa uguali (~8 m), leggera rastremazione, merlatura/sommità semplice in cima all'Asinelli. Scala comune (Asinelli ≈ 85% dell'altezza utile), linea di terra `#2a3a72`.
+- Etichette: nome + altezza + inclinazione per ciascuna (es. `GARISENDA 48 m · 4°`, `ASINELLI 97 m · 1,3°`), testo piccolo grigio-azzurro sotto/accanto.
+- **Immobili**. Solo in CHAOS (`kpis.chaos > 0.5`, con transizione morbida): ballano (oscillazione laterale), si alzano e abbassano (scala verticale), cambiano inclinazione e colori (hue rotante). All'uscita dal chaos tornano morbidamente alla posa esatta.
+- Si disegna solo quando cambia qualcosa (fuori dal chaos: una volta + resize).
+
+### 12.4 Vitali (`static/js/charts/vitals.js`: `HeartRateTile`, `PressureTile`)
+- **Battito**: numero grande rosso `#ff3b4a` + `bpm`, pallino che lampeggia a ogni battito (frequenza = heartRate). Valore = `round(kpis.heartRate)`, aggiornato al massimo ogni ~1.5 s (leggibile). Power off → `--`.
+- **Pressione**: `SIS/DIA` grande blu `#4d7dff` + `mmHg`. Engine: `bpSys`, `bpDia` nel `tick()`: base sana 110/80; con livello basso scende pochissimo, con livello alto sale un po' (es. sis ≈ 106 + 16·L^1.5, dia ≈ 76 + 8·L^1.5) + rumore ±2; in chaos valori ballerini; × power (spento → `--/--`). Testo aggiornato al massimo ogni ~2 s.
+
+### 12.5 Trend rosso/blu: media fissa, ±8
+- Media `m = level·100·power` (esattamente il livello). Le due linee sono **speculari**: `A = m + d`, `B = m − d`; una sale e l'altra scende dello stesso valore.
+- `d` = rumore (oscillatori + wobble) **limitato a ±8 punti** sulla scala 0–100 (soft clamp, niente piatti a 8). In CHAOS il limite salta (valori impazziti come prima). Spento → `d → 0`.
+- Le linee seguono le transizioni di livello (molla esistente) senza scalini.
+
+### 12.6 KPI centrale più leggibile
+- Valore mostrato = `round(m)` più un piccolo jitter ±2, **campionato ogni ~3 s**; il passaggio al nuovo valore è un breve conteggio (~400 ms). Se il livello cambia di più di 8 punti (cue o W/S) il KPI si aggiorna subito (con lo stesso conteggio). Effetto "100" invariato.
