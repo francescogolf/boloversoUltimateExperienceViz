@@ -50,6 +50,8 @@ def validate_event(ev):
     for k in ("label", "notes"):
         if k in ev and not isinstance(ev[k], str):
             errs.append("%s deve essere testo" % k)
+    if "with_prev" in ev and not isinstance(ev["with_prev"], bool):
+        errs.append("with_prev deve essere true/false")
     if t == "level":
         v = ev.get("value")
         if not _is_int(v) or v < 1 or v > 100:
@@ -103,6 +105,8 @@ def validate_show(show):
     seen = set()
     for i, ev in enumerate(events):
         errs = validate_event(ev)
+        if i == 0 and isinstance(ev, dict) and ev.get("with_prev") is True:
+            errs.append("il primo evento non può essere 'insieme al precedente'")
         ev_id = ev.get("id") if isinstance(ev, dict) else None
         if isinstance(ev_id, str):
             if ev_id in seen:

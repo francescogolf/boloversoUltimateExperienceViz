@@ -252,6 +252,19 @@ class TestPutInvalid(ApiTestCase):
             with self.subTest(v=v):
                 self.assertEqual(self.put(self.show(ev(id="a", type="audio_play", file="a.mp3", mouth=v))).status_code, 200)
 
+    def test_with_prev_groups(self):
+        ok = self.put(self.show(ev(id="a", type="level", value=50),
+                                ev(id="b", type="audio_stop", with_prev=True)))
+        self.assertEqual(ok.status_code, 200)
+        first = self.put(self.show(ev(id="a", type="level", value=50, with_prev=True)))
+        self.assertEqual(first.status_code, 400)
+        self.assertIn("primo evento", " ".join(first.get_json()["errors"][0]["errors"]))
+        for v in ("yes", 1, None):
+            with self.subTest(v=v):
+                r = self.put(self.show(ev(id="a", type="level", value=50),
+                                       ev(id="b", type="audio_stop", with_prev=v)))
+                self.assertEqual(r.status_code, 400)
+
     def test_error_index_on_later_event(self):
         r = self.put(self.show(ev(id="ok", type="audio_stop"), ev(id="bad", type="level", value=0)))
         self.assertEqual(r.get_json()["errors"][0]["index"], 1)

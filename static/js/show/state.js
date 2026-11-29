@@ -109,6 +109,23 @@ export function computeState(events, cursor) {
     return s;
 }
 
+// Cue groups: an event with `with_prev: true` fires TOGETHER with the previous
+// one (same ArrowRight); ArrowLeft undoes the whole group. Any mix of types.
+export function isLinked(ev) {
+    return !!(ev && ev.with_prev === true);
+}
+
+// [start, endExclusive) of the group that contains index i.
+export function groupBounds(events, i) {
+    var n = Array.isArray(events) ? events.length : 0;
+    if (n === 0) return [0, 0];
+    i = Math.max(0, Math.min(i | 0, n - 1));
+    var s = i, e = i + 1;
+    while (s > 0 && isLinked(events[s])) s--;
+    while (e < n && isLinked(events[e])) e++;
+    return [s, e];
+}
+
 function isBarIndex(b) {
     return Number.isInteger(b) && b >= 1 && b <= BAR_COUNT;
 }
@@ -150,6 +167,7 @@ export function validateEvent(ev) {
     const meta = EVENT_TYPES[ev.type];
     if (!meta) return errs.concat(["tipo sconosciuto: " + ev.type]);
     if (ev.label !== undefined && typeof ev.label !== "string") errs.push("label deve essere testo");
+    if (ev.with_prev !== undefined && typeof ev.with_prev !== "boolean") errs.push("with_prev deve essere true/false");
     if (ev.notes !== undefined && typeof ev.notes !== "string") errs.push("notes deve essere testo");
     if (ev.type === "level") {
         if (!Number.isInteger(ev.value) || ev.value < 1 || ev.value > 100)
@@ -194,6 +212,7 @@ export function validateShow(show) {
     const seen = new Set();
     show.events.forEach((ev, i) => {
         const errs = validateEvent(ev);
+        if (i === 0 && isLinked(ev)) errs.push("il primo evento non può essere 'insieme al precedente'");
         if (ev && typeof ev.id === "string") {
             if (seen.has(ev.id)) errs.push("id duplicato");
             seen.add(ev.id);

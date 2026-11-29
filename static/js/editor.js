@@ -3,7 +3,8 @@
 // Test hooks:
 //   window.__editor = { show (getter), dirty (getter), save() -> Promise }
 //   data-testid: title, dirty, btn-save, save-result, add-type, btn-add, btn-dup,
-//     btn-del, btn-up, btn-down, event-list, event-row (data-index; classes sel/bad),
+//     btn-del, btn-up, btn-down, event-list, event-row (data-index; classes sel/bad/linked),
+//     f-with-prev (checkbox "insieme al precedente": fires with the previous cue),
 //     ed-form, f-value, f-value-range, f-on, f-file, f-mode, f-volume, f-loop,
 //     f-label, f-notes, btn-preview-audio, form-errors, row-error,
 //     f-bar (select: bar 1..7; for bar_release also "tutte" = 0), f-value / f-value-range
@@ -109,12 +110,13 @@ function renderList() {
     list.textContent = "";
     show.events.forEach((ev, i) => {
         const bad = errorsByIndex.has(i);
-        const row = el("div", "event-row" + (i === selected ? " sel" : "") + (bad ? " bad" : ""));
+        const linked = ev.with_prev === true;
+        const row = el("div", "event-row" + (i === selected ? " sel" : "") + (bad ? " bad" : "") + (linked ? " linked" : ""));
         tid(row, "event-row");
         row.dataset.index = i;
         row.appendChild(el("span", "idx", String(i + 1)));
         row.appendChild(el("span", "badge t-" + ev.type, ev.type));
-        row.appendChild(el("span", "desc", describe(ev)));
+        row.appendChild(el("span", "desc", (linked ? "↳ + " : "") + describe(ev)));
         if (ev.label) row.appendChild(el("span", "lbl", ev.label));
         if (bad) row.appendChild(tid(el("span", "err", errorsByIndex.get(i).join("; ")), "row-error"));
         row.addEventListener("click", () => { selected = i; refresh(true); });
@@ -254,6 +256,17 @@ function renderForm() {
         const box = el("div", "field preview"); box.id = "preview-box";
         form.appendChild(box);
     }
+
+    // Cue group: fire together with the previous event (not available on the first one).
+    const wlab = el("label", "inline");
+    const wcb = el("input"); wcb.type = "checkbox"; wcb.checked = ev.with_prev === true; tid(wcb, "f-with-prev");
+    wcb.disabled = selected === 0;
+    wcb.addEventListener("change", () => edit((e) => { if (wcb.checked) e.with_prev = true; else delete e.with_prev; }));
+    wlab.appendChild(wcb);
+    wlab.appendChild(document.createTextNode(selected === 0
+        ? " insieme al precedente (non disponibile sul primo evento)"
+        : " insieme al precedente (parte con la stessa freccia →)"));
+    form.appendChild(field("LANCIO", wlab));
 
     const label = el("input"); label.type = "text"; label.value = ev.label || ""; tid(label, "f-label");
     label.addEventListener("input", () => edit((e) => { if (label.value) e.label = label.value; else delete e.label; }));
