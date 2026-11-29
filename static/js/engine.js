@@ -21,14 +21,31 @@ const PEAK_RATE_OFF  = 1.5;       // ...and out a bit slower
 const PEAK_ON  = 0.97;
 const PEAK_OFF = 0.92;
 
-// "Wobble" events: every 6–15s (random) a short burst of extra, visible
+// "Wobble" events: every 2–6s (random) a short burst of extra, visible
 // oscillation on the trend lines and the bars. NOT applied to heartRate
-// or level, so ECG and brain are unaffected.
-const WOBBLE_GAP_MIN = 6, WOBBLE_GAP_MAX = 15;   // seconds between events
-const WOBBLE_DUR_MIN = 1.8, WOBBLE_DUR_MAX = 3.2; // event length [s]
-const WOBBLE_TREND_AMP = [6, 13];                 // trend amplitude range [points]
-const WOBBLE_BARS_AMP  = [8, 18];                 // bars amplitude range [points]
+// or level, so ECG and brain are unaffected. (v0.99: more frequent/larger)
+const WOBBLE_GAP_MIN = 2, WOBBLE_GAP_MAX = 6;     // seconds between events
+const WOBBLE_DUR_MIN = 1.2, WOBBLE_DUR_MAX = 2.5; // event length [s]
+const WOBBLE_TREND_AMP = [9, 18];                 // trend amplitude range [points]
+const WOBBLE_BARS_AMP  = [12, 24];                // bars amplitude range [points]
 const WOBBLE_FREQ      = [0.7, 1.5];              // trend wiggle frequency [Hz]
+
+// Level-independent background noise on the trend lines (v0.99): always
+// visible, even at level 0/100. Amplitude in points, scaled by power
+// (and mildly by chaos). Rates in rad/s of the two fast oscillators.
+const TREND_BG_AMP   = 18;
+const TREND_BG_RATE1 = [0.9, 1.1];
+const TREND_BG_RATE2 = [2.1, 2.5];
+const TREND_BG_CHAOS = 0.8;       // extra amplitude factor per unit of chaos
+
+// Bars (v0.99): more movement than before.
+const BAR_NOISE_GAIN = 1.7;       // multiplier on the old per-bar noise amplitude
+const BAR_KICK_P     = 0.3;       // per tick, per bar: probability of a random kick
+const BAR_KICK_AMP   = 16;        // kick amplitude [points], scaled by power
+const BAR_HOLD_AMP   = 6;         // oscillation around a held level [points]
+const BAR_HOLD_CHAOS = 2.5;       // extra hold-oscillation factor per unit of chaos
+const BAR_HOLD_SECS  = 1.5;       // glide time to/from a held level [s]
+export const BAR_COUNT = 7;
 
 export class KPIEngine {
     constructor() {
@@ -42,6 +59,15 @@ export class KPIEngine {
         this.peak = 0;              // 0..1, smooth "at 100" intensity
         this._peakOn = false;
         this._wob = null;           // active wobble event (or null)
+        this.wobbleCount = 0;       // wobble events started so far (test hook)
+        // bars: hold level per bar (null = free), glide progress 0..1,
+        // last held level (kept while gliding back), own oscillators
+        this.barHold = new Array(BAR_COUNT).fill(null);
+        this._barProg = new Array(BAR_COUNT).fill(0);
+        this._barLast = new Array(BAR_COUNT).fill(50);
+        this._barOsc = Array.from({ length: BAR_COUNT }, () =>
+            ({ p1: Math.random() * 1000, p2: Math.random() * 1000 }));
+        this.lastBars = new Array(BAR_COUNT).fill(0);   // last tick() bars (test hook)
         this._nextWob = Date.now() + this._rand(WOBBLE_GAP_MIN, WOBBLE_GAP_MAX) * 1000;
         this._noise = {};
         const keys = [
@@ -56,8 +82,8 @@ export class KPIEngine {
         }
         // separate continuous oscillators for the trend lines
         this._trendNoise = {
-            A: { p1: Math.random() * 1000, p2: Math.random() * 1000 },
-            B: { p1: Math.random() * 1000, p2: Math.random() * 1000 },
+            A: { p1: Math.random() * 1000, p2: Math.random() * 1000, p3: Math.random() * 1000, p4: Math.random() * 1000 },
+            B: { p1: Math.random() * 1000, p2: Math.random() * 1000, p3: Math.random() * 1000, p4: Math.random() * 1000 },
         };
     }
 
@@ -102,6 +128,17 @@ export class KPIEngine {
         this.targetChaos = on ? 1 : 0;
     }
 
+    // Hold bar i0 (0..6) at value 0..100, or release it with null.
+    setBarHold(i0, value) {
+        const i = Math.floor(Number(i0));
+        if (!(i >= 0 && i < BAR_COUNT)) return;
+        if (value === null || value === undefined) { this.barHold[i] = null; return; }
+        const v = Number(value);
+        if (!Number.isFinite(v)) return;
+        this.barHold[i] = Math.max(0, Math.min(100, v));
+        this._barLast[i] = this.barHold[i];
+    }
+
     _rand(a, b) { return a + Math.random() * (b - a); }
 
     // Schedule / expire wobble events (called every frame from step()).
@@ -112,6 +149,7 @@ export class KPIEngine {
             this._nextWob = now + this._rand(WOBBLE_GAP_MIN, WOBBLE_GAP_MAX) * 1000;
         }
         if (!this._wob && now >= this._nextWob) {
+            this.wobbleCount++;
             const dur = this._rand(WOBBLE_DUR_MIN, WOBBLE_DUR_MAX) * 1000;
             this._wob = {
                 start: now,
@@ -172,6 +210,14 @@ export class KPIEngine {
         const ease = (cur, target, rate) =>
             cur + (target - cur) * (1 - Math.exp(-rate * dt));
 
+        // held bars: glide progress (smoothstep weight computed in tick)
+        const bstep = dt / BAR_HOLD_SECS;
+        for (let i = 0; i < BAR_COUNT; i++) {
+            const tgt = this.barHold[i] === null ? 0 : 1;
+            const p = this._barProg[i];
+            this._barProg[i] = tgt > p ? Math.min(1, p + bstep) : Math.max(0, p - bstep);
+        }
+
         this.power = ease(this.power, this.targetPower, POWER_RATE);
         this.chaos = ease(this.chaos, this.targetChaos,
             this.targetChaos > 0.5 ? CHAOS_RATE_ON : CHAOS_RATE_OFF);
@@ -216,7 +262,12 @@ export class KPIEngine {
             osc.p2 += dt * (0.14 + Math.random() * 0.03);
             let v = (Math.sin(osc.p1) * 0.55 + Math.sin(osc.p2) * 0.30) * trendAmp;
             if (C > 0.01 && Math.random() < spikeP) v += C * (Math.random() - 0.3) * 50;
-            return baseT + v;
+            // level-independent background noise (fast, always visible)
+            osc.p3 += dt * this._rand(TREND_BG_RATE1[0], TREND_BG_RATE1[1]);
+            osc.p4 += dt * this._rand(TREND_BG_RATE2[0], TREND_BG_RATE2[1]);
+            const bg = (Math.sin(osc.p3) * 0.62 + Math.sin(osc.p4) * 0.38)
+                     * TREND_BG_AMP * P * (1 + C * TREND_BG_CHAOS);
+            return baseT + v + bg;
         };
         return {
             throughputA: s(this._trendNoise.A) + this._wobTrend("A"),
@@ -249,21 +300,49 @@ export class KPIEngine {
         const trendAmp = (2.5 + this._breath() * 12) * P * cm;
         const baseT = L * 100 * P;
 
+        const bn = (key, amp) => n(key, amp * BAR_NOISE_GAIN);
+        const kick = () => (Math.random() < BAR_KICK_P
+            ? (Math.random() * 2 - 1) * BAR_KICK_AMP * P : 0);
+
+        const efficiency = (L * 55 + 35  + bn("efficiency", 22 * cm) + spike(30)) * P + this._wobBar() + kick();
+        const load       = (L * 65 + 20  + bn("load", 20 * cm) + spike(30)) * P + this._wobBar() + kick();
+        const latency    = ((1 - L) * 140 + 25 + n("latency", 25 * cm) + spike(40)) * P + this._wobBar() * 1.8;
+        const saturation = (L * 75 + 15  + bn("saturation", 25 * cm) + spike(30)) * P + this._wobBar() + kick();
+        const pressure   = (L * 25 + 60  + bn("pressure", 16 * cm) + spike(25)) * P + this._wobBar() + kick();
+        const flowRate   = (L * 75 + 8   + bn("flowRate", 22 * cm) + spike(25)) * P + this._wobBar() + kick();
+        const throughputA = baseT + n("throughputA", trendAmp) + spike(50) + this._wobBar();
+
+        const natural = [
+            pressure, efficiency, throughputA, load,
+            100 * P - latency / 1.8 + kick(),
+            saturation, flowRate,
+        ];
+        const bars = natural.map((nat, i) => {
+            const prog = this._barProg[i];
+            let v = nat;
+            if (prog > 0) {
+                const w = prog * prog * (3 - 2 * prog);   // smoothstep
+                const o = this._barOsc[i];
+                o.p1 += 0.9 + Math.random() * 0.4;
+                o.p2 += 2.1 + Math.random() * 0.6;
+                const osc = (Math.sin(o.p1) * 0.6 + Math.sin(o.p2) * 0.3 + (Math.random() - 0.5) * 0.2)
+                          * BAR_HOLD_AMP * (1 + C * BAR_HOLD_CHAOS);
+                v = nat * (1 - w) + (this._barLast[i] + osc) * P * w;
+            }
+            return Math.max(0, Math.min(100, v));
+        });
+        this.lastBars = bars;
+
         return {
             level:       L,
             power:       P,
             chaos:       C,
             peak:        this.peak,
-            throughputA: baseT + n("throughputA", trendAmp) + spike(50) + this._wobBar(),
+            throughputA: throughputA,
             throughputB: baseT + n("throughputB", trendAmp) + spike(50),
             heartRate:   (70 + L * 50 + n("heartRate", 4) + spike(80)) * P,
-            // bars: + wobble kick (already scaled by power)
-            efficiency:  (L * 55 + 35  + n("efficiency", 22 * cm) + spike(30)) * P + this._wobBar(),
-            load:        (L * 65 + 20  + n("load", 20 * cm) + spike(30)) * P + this._wobBar(),
-            latency:     ((1 - L) * 140 + 25 + n("latency", 25 * cm) + spike(40)) * P + this._wobBar() * 1.8,
-            saturation:  (L * 75 + 15  + n("saturation", 25 * cm) + spike(30)) * P + this._wobBar(),
-            pressure:    (L * 25 + 60  + n("pressure", 16 * cm) + spike(25)) * P + this._wobBar(),
-            flowRate:    (L * 75 + 8   + n("flowRate", 22 * cm) + spike(25)) * P + this._wobBar(),
+            efficiency, load, latency, saturation, pressure, flowRate,
+            bars,
         };
     }
 }

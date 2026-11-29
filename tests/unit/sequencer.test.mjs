@@ -8,6 +8,7 @@ function fakes() {
         setLevel(x) { calls.push(["setLevel", x]); },
         setPower(b) { calls.push(["setPower", b]); },
         setChaos(b) { calls.push(["setChaos", b]); },
+        setBarHold(i, v) { calls.push(["setBarHold", i, v]); },
     };
     const audio = {
         play(id, url, o) { calls.push(["audio.play", id, url, o]); },
@@ -49,7 +50,9 @@ async function setup(events) {
     return f;
 }
 const names = (calls) => calls.map((c) => c[0]);
-const sets = (calls) => calls.filter((c) => c[0].startsWith("set"));
+const sets = (calls) => calls.filter((c) => c[0].startsWith("set") && c[0] !== "setBarHold");
+const holds = (calls) => calls.filter((c) => c[0] === "setBarHold");
+const NOBARS = [null, null, null, null, null, null, null];
 
 test("mediaUrl encodes", () => {
     assert.equal(mediaUrl("a b#.mp3"), "/media/a%20b%23.mp3");
@@ -130,10 +133,10 @@ test("audio_play launches with url/options; audio_stop stops all", async () => {
     ]);
     f.seq.next();
     assert.deepEqual(f.calls.find((c) => c[0] === "audio.play"),
-        ["audio.play", "a", "/media/x%20y.mp3", { mode: "replace", volume: 0.5, loop: true, file: "x y.mp3" }]);
+        ["audio.play", "a", "/media/x%20y.mp3", { mode: "replace", volume: 0.5, loop: true, file: "x y.mp3", mouth: true }]);
     f.seq.next();
     assert.deepEqual(f.calls.filter((c) => c[0] === "audio.play")[1][3],
-        { mode: "overlay", volume: 1, loop: false, file: "z.mp3" });
+        { mode: "overlay", volume: 1, loop: false, file: "z.mp3", mouth: true });
     f.seq.next();
     assert.ok(names(f.calls).includes("audio.stopAll"));
 });
@@ -173,7 +176,7 @@ test("undo level/power/chaos applies the full computed state", async () => {
     f.calls.length = 0;
     f.seq.prev();
     assert.deepEqual(sets(f.calls), [["setLevel", 0.8], ["setPower", true], ["setChaos", true]]);
-    assert.deepEqual(f.seq.state, { level: 80, power: true, chaos: true, image: null });
+    assert.deepEqual(f.seq.state, { level: 80, power: true, chaos: true, image: null, bars: NOBARS });
     f.calls.length = 0;
     f.seq.prev(); f.seq.prev();
     assert.deepEqual(sets(f.calls).slice(-3).map((c) => c[1]), [0.5, true, false]);
@@ -253,7 +256,7 @@ test("goto applies full state and stops all media", async () => {
     ]);
     f.seq.goto(2);
     assert.equal(f.seq.cursor, 2);
-    assert.deepEqual(f.seq.state, { level: 70, power: true, chaos: false, image: "p.png" });
+    assert.deepEqual(f.seq.state, { level: 70, power: true, chaos: false, image: "p.png", bars: NOBARS });
     assert.ok(names(f.calls).includes("audio.stopAll"));
     assert.ok(names(f.calls).includes("video.stop"));
     assert.ok(!names(f.calls).includes("audio.play"));
@@ -310,4 +313,75 @@ test("media failures are reported, not thrown", async () => {
     f.seq.next();
     assert.equal(f.errors[1][1], "b");
     assert.equal(f.seq.cursor, 2);
+});
+
+test("bar forward: setBarHold only for the event bar / changed bars", async () => {
+    const f = await setup([
+        { id: "b1", type: "bar", bar: 2, value: 70 },
+        { id: "b2", type: "bar", bar: 2, value: 70 },
+        { id: "b3", type: "bar", bar: 5, value: 10 },
+        { id: "r1", type: "bar_release", bar: 2 },
+        { id: "r0", type: "bar_release", bar: 0 },
+    ]);
+    f.seq.next();
+    assert.deepEqual(holds(f.calls), [["setBarHold", 1, 70]]);
+    f.calls.length = 0; f.seq.next();
+    assert.deepEqual(holds(f.calls), [["setBarHold", 1, 70]]);
+    f.calls.length = 0; f.seq.next();
+    assert.deepEqual(holds(f.calls), [["setBarHold", 4, 10]]);
+    f.calls.length = 0; f.seq.next();
+    assert.deepEqual(holds(f.calls), [["setBarHold", 1, null]]);
+    f.calls.length = 0; f.seq.next();
+    assert.deepEqual(holds(f.calls), [0, 1, 2, 3, 4, 5, 6].map((i) => ["setBarHold", i, null]));
+    assert.deepEqual(f.seq.state.bars, NOBARS);
+});
+
+test("bar undo and goto apply the full bars state", async () => {
+    const f = await setup([
+        { id: "b1", type: "bar", bar: 1, value: 30 },
+        { id: "b2", type: "bar", bar: 3, value: 60 },
+        { id: "r1", type: "bar_release", bar: 1 },
+    ]);
+    f.seq.next(); f.seq.next(); f.seq.next();
+    f.calls.length = 0;
+    f.seq.prev();
+    assert.deepEqual(holds(f.calls).map((c) => c[2]), [30, null, 60, null, null, null, null]);
+    f.calls.length = 0;
+    f.seq.prev(); f.seq.prev();
+    assert.ok(holds(f.calls).slice(-7).every((c) => c[2] === null));
+    f.calls.length = 0;
+    f.seq.goto(2);
+    assert.deepEqual(holds(f.calls).map((c) => c[2]), [30, null, 60, null, null, null, null]);
+    f.calls.length = 0;
+    await f.seq.reload();
+    assert.deepEqual(holds(f.calls).map((c) => c[2]), [30, null, 60, null, null, null, null]);
+});
+
+test("engine without setBarHold is tolerated", async () => {
+    const f = fakes();
+    delete f.engine.setBarHold;
+    stubFetch({ version: 1, title: "T", events: [{ id: "b", type: "bar", bar: 1, value: 5 }] });
+    await f.seq.load();
+    f.seq.next(); f.seq.prev(); f.seq.goto(1);
+    assert.deepEqual(f.errors, []);
+});
+
+test("audio.play receives mouth flag", async () => {
+    const f = await setup([
+        { id: "a1", type: "audio_play", file: "a.mp3" },
+        { id: "a2", type: "audio_play", file: "b.mp3", mouth: false },
+        { id: "a3", type: "audio_play", file: "c.mp3", mouth: true },
+    ]);
+    f.seq.next(); f.seq.next(); f.seq.next();
+    const plays = f.calls.filter((c) => c[0] === "audio.play");
+    assert.deepEqual(plays.map((c) => c[3].mouth), [true, false, true]);
+});
+
+test("bar event clears a visible image", async () => {
+    const f = await setup([
+        { id: "i", type: "image_show", file: "p.png" },
+        { id: "b", type: "bar", bar: 1, value: 5 },
+    ]);
+    f.seq.next(); f.calls.length = 0; f.seq.next();
+    assert.ok(names(f.calls).includes("image.hide"));
 });
