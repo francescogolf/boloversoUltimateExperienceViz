@@ -13,6 +13,47 @@ const EMOJI_SHARE = 0.3;      // fraction of chaos spawns that are emoji
 const MAX_EMOJI   = 18;       // max emoji on screen at once
 const EMOJI_FONT  = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 
+// Perf: glow circles and emoji are pre-rendered ONCE into small offscreen
+// sprites and blitted with drawImage. Rasterizing color emoji with fillText
+// and building a radial gradient per circle every frame dropped chaos mode
+// to ~30 fps; with sprites it stays at display rate.
+const DOT_SPRITE   = 64;      // px, glow sprite size (radius = DOT_SPRITE/2)
+const EMOJI_SPRITE = 128;     // px, emoji sprite size
+const CHAOS_HUES   = 12;      // chaos colors quantized to 12 hues (12 sprites)
+const _dotSprites = new Map();
+const _emojiSprites = new Map();
+
+function dotSprite(col) {
+    let s = _dotSprites.get(col);
+    if (s) return s;
+    s = document.createElement("canvas");
+    s.width = s.height = DOT_SPRITE;
+    const c = s.getContext("2d");
+    const R = DOT_SPRITE / 2;
+    const g = c.createRadialGradient(R, R, 0, R, R, R);
+    g.addColorStop(0, col);
+    g.addColorStop(0.35, col);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, DOT_SPRITE, DOT_SPRITE);
+    _dotSprites.set(col, s);
+    return s;
+}
+
+function emojiSprite(e) {
+    let s = _emojiSprites.get(e);
+    if (s) return s;
+    s = document.createElement("canvas");
+    s.width = s.height = EMOJI_SPRITE;
+    const c = s.getContext("2d");
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    c.font = Math.round(EMOJI_SPRITE * 0.78) + "px " + EMOJI_FONT;
+    c.fillText(e, EMOJI_SPRITE / 2, EMOJI_SPRITE / 2 + EMOJI_SPRITE * 0.04);
+    _emojiSprites.set(e, s);
+    return s;
+}
+
 export class BrainChart {
     constructor(container) {
         this.container = container;
@@ -143,7 +184,7 @@ export class BrainChart {
             return;
         }
         const col = chaosOn
-            ? "hsl(" + Math.floor(Math.random() * 360) + ",90%,60%)"
+            ? "hsl(" + Math.floor(Math.random() * CHAOS_HUES) * (360 / CHAOS_HUES) + ",90%,60%)"
             : COLORS[Math.floor(Math.random() * COLORS.length)];
         this.dots.push({
             u: u, v: v,
@@ -203,14 +244,8 @@ export class BrainChart {
             const r = Math.max(1, d.r * f.w * (0.35 + 0.65 * grow));
 
             ctx.globalAlpha = alpha;
-            const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2);
-            g.addColorStop(0, d.col);
-            g.addColorStop(0.35, d.col);
-            g.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
-            ctx.fill();
+            const R = r * 2.2;
+            ctx.drawImage(d.sprite || (d.sprite = dotSprite(d.col)), x - R, y - R, 2 * R, 2 * R);
             alive.push(d);
         }
         this.dots = alive;
@@ -218,8 +253,6 @@ export class BrainChart {
 
         // emoji on top (normal blending, so their colors stay true)
         if (emojis.length) {
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
             for (let i = 0; i < emojis.length; i++) {
                 const d = emojis[i];
                 const age = (now - d.born) / d.life;
@@ -234,8 +267,7 @@ export class BrainChart {
                 ctx.rotate(Math.sin(age * 12) * 0.25 + d.spin * age);
                 if (d.flip) ctx.scale(-1, 1);
                 ctx.globalAlpha = alpha;
-                ctx.font = Math.round(px) + "px " + EMOJI_FONT;
-                ctx.fillText(d.emoji, 0, 0);
+                ctx.drawImage(emojiSprite(d.emoji), -px / 2, -px / 2, px, px);
                 ctx.restore();
             }
         }
