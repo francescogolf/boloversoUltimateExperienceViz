@@ -247,7 +247,7 @@ function renderForm() {
         const mlab = el("label", "inline");
         const mcb = el("input"); mcb.type = "checkbox"; mcb.checked = ev.mouth !== false; tid(mcb, "f-mouth");
         mcb.addEventListener("change", () => edit((e) => { if (mcb.checked) delete e.mouth; else e.mouth = false; }));
-        mlab.appendChild(mcb); mlab.appendChild(document.createTextNode(" anima la bocca"));
+        mlab.appendChild(mcb); mlab.appendChild(document.createTextNode(" anima BAGAI (voce)"));
         form.appendChild(field("BOCCA", mlab));
     }
     if (kind === "audio" || kind === "image") {
