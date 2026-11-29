@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "title": "Spettacolo di prova",
+  "events": [
+    { "id": "c_001", "type": "image_show", "file": "esempio-png.png", "label": "Immagine di apertura" },
+    { "id": "c_002", "type": "audio_play", "file": "esempio-mp3.mp3", "mode": "replace", "volume": 0.8, "loop": true, "label": "Musica di sala" },
+    { "id": "c_003", "type": "image_hide", "label": "Si apre il cruscotto" },
+    { "id": "c_004", "type": "level", "value": 75, "label": "Sale la tensione", "notes": "dopo la battuta dell'attore" },
+    { "id": "c_005", "type": "chaos", "on": true, "label": "Inizia il caos" },
+    { "id": "c_006", "type": "audio_play", "file": "esempio-wav.wav", "mode": "overlay", "volume": 1, "loop": false, "label": "Allarme" },
+    { "id": "c_007", "type": "power", "on": false, "label": "Blackout" },
+    { "id": "c_008", "type": "audio_stop", "label": "Silenzio" },
+    { "id": "c_009", "type": "power", "on": true, "label": "Si riaccende" },
+    { "id": "c_010", "type": "chaos", "on": false, "label": "Il caos finisce" },
+    { "id": "c_011", "type": "video_play", "file": "esempio-mkv.mkv", "volume": 1, "label": "Filmato registrato" },
+    { "id": "c_012", "type": "video_stop", "label": "Taglio del filmato" },
+    { "id": "c_013", "type": "level", "value": 40, "label": "Torna la calma" }
+  ]
+}

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>VIZ - Regia</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/static/css/console.css">
+</head>
+<body class="regia">
+    <div id="statusbar">
+        <div class="stat"><span class="k">PALCO</span><span class="v bad" id="conn" data-testid="conn">non connesso</span></div>
+        <div class="stat"><span class="k">FPS</span><span class="v" id="fps" data-testid="fps">--</span></div>
+        <div class="stat"><span class="k">FPS MIN</span><span class="v" id="fps-min">--</span></div>
+        <div class="stat"><span class="k">CUE</span><span class="v" id="cursor">0 / 0</span></div>
+        <div class="stat"><span class="k">SHOW</span><span class="v" id="show-title">--</span></div>
+        <div class="stat"><span class="k">ENGINE</span><span class="v" id="engine" data-testid="engine">--</span></div>
+        <div class="stat"><span class="k">RENDER</span><span class="v" id="render-paused" data-testid="render-paused" hidden>IN PAUSA (video/immagine)</span><span class="v" id="render-ok">attivo</span></div>
+        <div id="audio-warning" data-testid="audio-warning" hidden>Clicca una volta sulla finestra del palco</div>
+        <div id="show-error" data-testid="show-error" hidden></div>
+    </div>
+
+    <div id="main">
+        <div id="cuelist-wrap">
+            <div id="cuelist-head">CUE - clic per selezionare</div>
+            <div id="cuelist" data-testid="cue-list"></div>
+        </div>
+        <div id="side">
+            <div class="card" id="now-card" data-testid="now-card"></div>
+            <div class="card" id="next-card" data-testid="next-card"></div>
+            <div class="card" id="media-card" data-testid="media-panel">
+                <h2>MEDIA</h2>
+                <div id="media-audio"></div>
+                <div id="media-video"></div>
+            </div>
+            <div class="card">
+                <h2>ERRORI (ultimi 20)</h2>
+                <div id="error-log" data-testid="error-log"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="controls">
+        <button id="btn-prev" data-testid="btn-prev">&#9664; Indietro</button>
+        <button id="btn-next" data-testid="btn-next">Avanti &#9654;</button>
+        <button id="btn-goto" data-testid="btn-goto" disabled>Vai al cue selezionato</button>
+        <button id="btn-stop-media" data-testid="btn-stop-media">Stop tutti i media</button>
+        <button id="btn-reload" data-testid="btn-reload">Ricarica show</button>
+        <span class="sp"></span>
+        <span class="kbd-hint">&larr; &rarr; cue &middot; W/S livello &middot; P power &middot; L chaos</span>
+        <button id="btn-open-stage" data-testid="btn-open-stage">Apri palco</button>
+        <a id="link-editor" data-testid="link-editor" href="/editor" target="viz-editor">Editor</a>
+    </div>
+
+    <div id="modal" hidden>
+        <div class="box" role="dialog" aria-modal="true">
+            <p id="modal-text"></p>
+            <div class="row">
+                <button id="modal-cancel" data-testid="modal-cancel">Annulla</button>
+                <button id="modal-ok" data-testid="modal-ok">Conferma</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="/static/js/regia.js"></script>
+</body>
+</html>

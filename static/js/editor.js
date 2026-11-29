@@ -1,0 +1,363 @@
+// Editor — /editor. Edits show.json via GET/PUT /api/show (GENIE/05-show.md §8).
+//
+// Test hooks:
+//   window.__editor = { show (getter), dirty (getter), save() -> Promise }
+//   data-testid: title, dirty, btn-save, save-result, add-type, btn-add, btn-dup,
+//     btn-del, btn-up, btn-down, event-list, event-row (data-index; classes sel/bad),
+//     ed-form, f-value, f-value-range, f-on, f-file, f-mode, f-volume, f-loop,
+//     f-label, f-notes, btn-preview-audio, form-errors, row-error
+//
+// Rendering strategy: the list is re-rendered on every edit (cheap, a few dozen rows);
+// the form is rebuilt only when the selection or the list structure changes, so typing
+// never loses focus.
+
+import { EVENT_TYPES, validateShow, newEventId } from "/static/js/show/state.js";
+
+const $ = (id) => document.getElementById(id);
+const ch = new BroadcastChannel("viz-show");
+
+let show = { version: 1, title: "", events: [] };
+let media = [];                 // [{name, kind, size}]
+let selected = -1;
+let savedSnapshot = "";         // JSON of the last loaded/saved show (dirty detection)
+let errorsByIndex = new Map();  // index -> [messages]
+let preview = null;             // current <audio> preview element
+
+const snapshot = () => JSON.stringify(show);
+const isDirty = () => snapshot() !== savedSnapshot;
+
+function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+}
+function tid(e, id) { e.setAttribute("data-testid", id); return e; }
+
+// ---------------------------------------------------------------- load
+async function load() {
+    try {
+        const [rs, rm] = await Promise.all([fetch("/api/show", { cache: "no-store" }), fetch("/api/media", { cache: "no-store" })]);
+        const js = await rs.json();
+        if (!rs.ok) throw new Error(js.error || "errore " + rs.status);
+        show = js;
+        if (!Array.isArray(show.events)) show.events = [];
+        if (rm.ok) media = (await rm.json()).files || [];
+    } catch (e) {
+        setResult("Errore di caricamento: " + e.message, "err");
+    }
+    $("title").value = show.title || "";
+    savedSnapshot = snapshot();
+    selected = show.events.length ? 0 : -1;
+    refresh(true);
+}
+
+// ---------------------------------------------------------------- defaults
+const filesOf = (kind) => media.filter((m) => m.kind === kind).map((m) => m.name);
+
+function defaultEvent(type) {
+    const ev = { id: newEventId(), type };
+    const kind = EVENT_TYPES[type].kind;
+    if (type === "level") ev.value = 50;
+    if (type === "power" || type === "chaos") ev.on = true;
+    if (type === "audio_play") { ev.mode = "overlay"; ev.volume = 1; ev.loop = false; }
+    if (type === "video_play") ev.volume = 1;
+    if (kind) ev.file = filesOf(kind)[0] || "";
+    return ev;
+}
+
+// ---------------------------------------------------------------- refresh
+function refresh(rebuildForm) {
+    const errs = validateShow(show);
+    errorsByIndex = new Map();
+    errs.forEach((e) => { if (e.index >= 0) errorsByIndex.set(e.index, e.errors); });
+    renderList();
+    if (rebuildForm) renderForm();
+    else renderFormErrors();
+    const dirty = isDirty();
+    $("dirty").textContent = dirty ? "● modifiche non salvate" : "";
+    $("btn-save").disabled = errs.length > 0 || !dirty;
+    const has = selected >= 0;
+    $("btn-dup").disabled = !has;
+    $("btn-del").disabled = !has;
+    $("btn-up").disabled = !has || selected === 0;
+    $("btn-down").disabled = !has || selected >= show.events.length - 1;
+}
+
+function describe(ev) {
+    // Tolerant describe: describeEvent can show "undefined" for half-edited events, fine for a draft.
+    const m = EVENT_TYPES[ev.type];
+    if (!m) return "?";
+    switch (ev.type) {
+        case "level": return m.label + " " + ev.value;
+        case "power": case "chaos": return m.label + " " + (ev.on ? "ON" : "OFF");
+        case "audio_play": return m.label + " " + (ev.file || "(nessun file)") + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") + (ev.loop ? ", loop" : "") + ")";
+        case "video_play": case "image_show": return m.label + " " + (ev.file || "(nessun file)");
+        default: return m.label;
+    }
+}
+
+function renderList() {
+    const list = $("event-list");
+    list.textContent = "";
+    show.events.forEach((ev, i) => {
+        const bad = errorsByIndex.has(i);
+        const row = el("div", "event-row" + (i === selected ? " sel" : "") + (bad ? " bad" : ""));
+        tid(row, "event-row");
+        row.dataset.index = i;
+        row.appendChild(el("span", "idx", String(i + 1)));
+        row.appendChild(el("span", "badge t-" + ev.type, ev.type));
+        row.appendChild(el("span", "desc", describe(ev)));
+        if (ev.label) row.appendChild(el("span", "lbl", ev.label));
+        if (bad) row.appendChild(tid(el("span", "err", errorsByIndex.get(i).join("; ")), "row-error"));
+        row.addEventListener("click", () => { selected = i; refresh(true); });
+        list.appendChild(row);
+    });
+    if (!show.events.length) list.appendChild(el("div", "lbl", "Nessun evento. Scegli un tipo e premi Aggiungi."));
+    const sel = list.querySelector(".sel");
+    if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: "nearest" });
+}
+
+// ---------------------------------------------------------------- form
+function stopPreview() {
+    if (preview) {
+        try { preview.pause(); preview.removeAttribute("src"); preview.load(); } catch (e) { /* ignore */ }
+        preview = null;
+    }
+}
+
+function field(labelText, control) {
+    const f = el("div", "field");
+    f.appendChild(el("label", "", labelText));
+    f.appendChild(control);
+    return f;
+}
+
+// Edit helper: mutate the event then refresh list/validation (form kept as is).
+function edit(fn) {
+    const ev = show.events[selected];
+    if (!ev) return;
+    fn(ev);
+    refresh(false);
+}
+
+function fileSelect(ev, kind) {
+    const sel = el("select");
+    tid(sel, "f-file");
+    const names = filesOf(kind);
+    const cur = ev.file || "";
+    if (!names.length && !cur) sel.appendChild(new Option("(nessun file " + kind + " in media/)", ""));
+    if (cur && !names.includes(cur)) sel.appendChild(new Option(cur + " (mancante)", cur));
+    if (!cur && names.length) sel.appendChild(new Option("-- scegli --", ""));
+    names.forEach((n) => sel.appendChild(new Option(n, n)));
+    sel.value = cur;
+    sel.addEventListener("change", () => {
+        stopPreview();
+        edit((e) => { e.file = sel.value; });
+        renderPreview(); // refresh image preview / audio button for the new file
+    });
+    return sel;
+}
+
+function sliderPair(get, set, min, max, step, tidNum, tidRange, parse) {
+    const wrap = el("div", "inline");
+    const range = el("input"); range.type = "range"; range.min = min; range.max = max; range.step = step;
+    const num = el("input"); num.type = "number"; num.min = min; num.max = max; num.step = step;
+    tid(range, tidRange); tid(num, tidNum);
+    range.value = num.value = get();
+    range.addEventListener("input", () => { num.value = range.value; set(parse(range.value)); });
+    num.addEventListener("input", () => {
+        if (num.value !== "" && Number.isFinite(Number(num.value))) range.value = num.value;
+        set(num.value === "" ? null : parse(num.value));
+    });
+    wrap.appendChild(range); wrap.appendChild(num);
+    return wrap;
+}
+
+function onOff(ev) {
+    const wrap = el("div", "inline");
+    [["ON", true], ["OFF", false]].forEach(([txt, val]) => {
+        const lab = el("label", "inline");
+        const r = el("input"); r.type = "radio"; r.name = "f-on"; r.checked = ev.on === val;
+        tid(r, "f-on");
+        r.dataset.value = val ? "on" : "off";
+        r.addEventListener("change", () => { if (r.checked) edit((e) => { e.on = val; }); });
+        lab.appendChild(r); lab.appendChild(document.createTextNode(" " + txt));
+        wrap.appendChild(lab);
+    });
+    return wrap;
+}
+
+function renderForm() {
+    stopPreview();
+    const form = $("ed-form");
+    form.textContent = "";
+    const ev = show.events[selected];
+    if (!ev) { form.appendChild(el("h2", "", "Nessun evento selezionato")); return; }
+    form.appendChild(el("h2", "", "CUE " + (selected + 1) + " - " + (EVENT_TYPES[ev.type] ? EVENT_TYPES[ev.type].label : ev.type)));
+    const errBox = tid(el("div", "form-errors"), "form-errors");
+    errBox.id = "form-errors";
+    form.appendChild(errBox);
+
+    const kind = EVENT_TYPES[ev.type] && EVENT_TYPES[ev.type].kind;
+    if (ev.type === "level") {
+        form.appendChild(field("LIVELLO (1..100)", sliderPair(
+            () => ev.value, (v) => edit((e) => { e.value = v; }), 1, 100, 1, "f-value", "f-value-range", (x) => Number(x))));
+    }
+    if (ev.type === "power" || ev.type === "chaos") form.appendChild(field("STATO", onOff(ev)));
+    if (kind) form.appendChild(field("FILE (" + kind + ")", fileSelect(ev, kind)));
+    if (ev.type === "audio_play") {
+        const mode = el("select"); tid(mode, "f-mode");
+        mode.appendChild(new Option("Sovrapponi (overlay)", "overlay"));
+        mode.appendChild(new Option("Sostituisci (ferma gli altri audio)", "replace"));
+        mode.value = ev.mode === "replace" ? "replace" : "overlay";
+        mode.addEventListener("change", () => edit((e) => { e.mode = mode.value; }));
+        form.appendChild(field("MODALITA", mode));
+    }
+    if (ev.type === "audio_play" || ev.type === "video_play") {
+        form.appendChild(field("VOLUME (0..1)", sliderPair(
+            () => (ev.volume === undefined ? 1 : ev.volume), (v) => edit((e) => { e.volume = v; }),
+            0, 1, 0.05, "f-volume", "f-volume-range", (x) => Number(x))));
+    }
+    if (ev.type === "audio_play") {
+        const lab = el("label", "inline");
+        const cb = el("input"); cb.type = "checkbox"; cb.checked = !!ev.loop; tid(cb, "f-loop");
+        cb.addEventListener("change", () => edit((e) => { e.loop = cb.checked; }));
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(" Loop"));
+        form.appendChild(field("RIPETIZIONE", lab));
+    }
+    if (kind === "audio" || kind === "image") {
+        const box = el("div", "field preview"); box.id = "preview-box";
+        form.appendChild(box);
+    }
+
+    const label = el("input"); label.type = "text"; label.value = ev.label || ""; tid(label, "f-label");
+    label.addEventListener("input", () => edit((e) => { if (label.value) e.label = label.value; else delete e.label; }));
+    form.appendChild(field("LABEL (visibile in regia)", label));
+    const notes = el("textarea"); notes.rows = 3; notes.value = ev.notes || ""; tid(notes, "f-notes");
+    notes.addEventListener("input", () => edit((e) => { if (notes.value) e.notes = notes.value; else delete e.notes; }));
+    form.appendChild(field("NOTE (solo regia)", notes));
+
+    renderPreview();
+    renderFormErrors();
+}
+
+// Image thumbnail / audio preview button (only for existing media).
+function renderPreview() {
+    const box = $("preview-box");
+    if (!box) return;
+    box.textContent = "";
+    const ev = show.events[selected];
+    if (!ev || !ev.file || !media.some((m) => m.name === ev.file)) return;
+    const url = "/media/" + encodeURIComponent(ev.file);
+    if (ev.type === "image_show") {
+        const img = el("img"); img.src = url; img.alt = ev.file;
+        box.appendChild(img);
+    } else if (ev.type === "audio_play") {
+        const b = tid(el("button", "", "▶ Anteprima audio"), "btn-preview-audio");
+        b.addEventListener("click", () => {
+            if (preview) { stopPreview(); b.textContent = "▶ Anteprima audio"; return; }
+            preview = new Audio(url);
+            preview.volume = Math.max(0, Math.min(1, Number(ev.volume === undefined ? 1 : ev.volume) || 0));
+            preview.onended = () => { stopPreview(); b.textContent = "▶ Anteprima audio"; };
+            preview.play().catch(() => { stopPreview(); b.textContent = "▶ Anteprima audio"; });
+            b.textContent = "■ Ferma anteprima";
+        });
+        box.appendChild(b);
+    }
+}
+
+function renderFormErrors() {
+    const box = $("form-errors");
+    if (!box) return;
+    const errs = errorsByIndex.get(selected) || [];
+    box.textContent = errs.join("\n");
+    box.style.whiteSpace = "pre-wrap";
+}
+
+// ---------------------------------------------------------------- toolbar
+function insertAt(i, ev) {
+    show.events.splice(i, 0, ev);
+    selected = i;
+    refresh(true);
+}
+$("add-type").addEventListener("keydown", (e) => e.stopPropagation());
+Object.keys(EVENT_TYPES).forEach((t) => $("add-type").appendChild(new Option(EVENT_TYPES[t].label + " (" + t + ")", t)));
+$("btn-add").addEventListener("click", () => insertAt(selected + 1, defaultEvent($("add-type").value)));
+$("btn-dup").addEventListener("click", () => {
+    if (selected < 0) return;
+    const copy = JSON.parse(JSON.stringify(show.events[selected]));
+    copy.id = newEventId();
+    insertAt(selected + 1, copy);
+});
+$("btn-del").addEventListener("click", () => {
+    if (selected < 0) return;
+    show.events.splice(selected, 1);
+    selected = Math.min(selected, show.events.length - 1);
+    refresh(true);
+});
+function move(d) {
+    const j = selected + d;
+    if (selected < 0 || j < 0 || j >= show.events.length) return;
+    [show.events[selected], show.events[j]] = [show.events[j], show.events[selected]];
+    selected = j;
+    refresh(true);
+}
+$("btn-up").addEventListener("click", () => move(-1));
+$("btn-down").addEventListener("click", () => move(1));
+$("title").addEventListener("input", () => { show.title = $("title").value; refresh(false); });
+
+// ---------------------------------------------------------------- save
+function setResult(text, cls) {
+    const r = $("save-result");
+    r.textContent = text;
+    r.className = cls || "";
+}
+
+async function save() {
+    const errs = validateShow(show);
+    if (errs.length) {
+        setResult("Impossibile salvare: correggi gli errori.", "err");
+        return { ok: false, errors: errs };
+    }
+    setResult("Salvataggio...", "");
+    try {
+        const r = await fetch("/api/show", {
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(show),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) {
+            const lines = (j.errors || []).map((e) => "cue " + (e.index + 1) + (e.id ? " (" + e.id + ")" : "") + ": " + e.errors.join("; "));
+            setResult("Errore " + r.status + ":\n" + (lines.join("\n") || j.error || "salvataggio rifiutato"), "err");
+            return { ok: false, status: r.status, body: j };
+        }
+        savedSnapshot = snapshot();
+        const w = j.warnings || [];
+        setResult("Salvato." + (w.length ? "\nAttenzione:\n" + w.join("\n") : ""), w.length ? "warn" : "ok");
+        ch.postMessage({ type: "cmd", cmd: "reload" });
+        refresh(false);
+        return { ok: true, warnings: w };
+    } catch (e) {
+        setResult("Errore di rete: " + e.message, "err");
+        return { ok: false, error: e.message };
+    }
+}
+$("btn-save").addEventListener("click", save);
+document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!$("btn-save").disabled) save();
+    }
+});
+
+window.addEventListener("beforeunload", (e) => {
+    if (isDirty()) { e.preventDefault(); e.returnValue = ""; }
+});
+
+window.__editor = {
+    get show() { return show; },
+    get dirty() { return isDirty(); },
+    save,
+};
+
+load();

@@ -1,57 +1,57 @@
 # 03 — Charts
 
+Layout (vedi 01-architettura.md): trend in alto a tutta larghezza (60% altezza); in basso ECG (sinistra), brain (centro), bars (destra), ciascuno 1/3 di larghezza e 40% di altezza.
+
 ## 1. Trend Line (`charts/trend.js`)
 
 **Tecnologia**: ECharts 5 (line chart)
 **Posizione**: top, full-width (60% altezza)
-**KPI**: `throughputA` (linea rossa), `throughputB` (linea blu)
-**Cadenza aggiornamento**: ogni 150ms (con micro-jitter tra i tick KPI)
+**KPI**: `throughputA` (linea rossa), `throughputB` (linea blu), campionati dal motore (`sampleTrend`)
+**Cadenza aggiornamento**: ogni **50 ms** (`TREND_MS` in `app.js`), con jitter ±L·P
 
 ### Comportamento
-- Buffer circolare di **80 punti** (~12 secondi di storia a 150ms/punto) — scorrimento visibile
-- Ogni tick aggiunge un punto e rimuove il più vecchio (effetto scorrimento)
-- Due linee smooth (fattore 0.5) senza simboli — stessa base, rumore indipendente → si incrociano frequentemente
-- Perturbazione scala con level: più W → più ampiezza oscillazioni
+- Buffer scorrevole di **240 punti** (12 s di storia a 50 ms/punto), `maxPoints`. Ogni campione aggiunge un punto e rimuove il più vecchio.
+- Due linee smooth (fattore 0.5) senza simboli — stessa base, rumore indipendente → si incrociano spesso.
+- Perturbazione scalata con il livello e con il periodo `breath` (vedi 02-engine-kpi.md).
 
 ### Stile attuale
 | Proprietà | Valore |
 |-----------|--------|
-| Colore linea A | `#ff4757` (rosso) con glow `rgba(255,71,87,0.4)` |
-| Colore linea B | `#3742fa` (blu) con glow `rgba(55,66,250,0.4)` |
-| Larghezza linee | 4px (glow shadowBlur 12) |
-| Glow | `shadowBlur: 8` per entrambe |
-| Area fill | Gradient leggero 10% → 0% per ciascuna linea |
+| Colore linea A | `#ff4757` (rosso), glow `rgba(255,71,87,0.4)` |
+| Colore linea B | `#3742fa` (blu), glow `rgba(55,66,250,0.4)` |
+| Larghezza linee | 4 px, `shadowBlur: 12` |
+| Area fill | gradient 10% → 0% per linea (in chaos: trasparente) |
 | Asse X | visibile (linea `#333`), no label, no tick |
-| Asse Y | visibile (linea `#333`), label `#555` 10px, splitLine `#1a1a1a` |
-| Y range | fisso 0%–100% (formatter `{value}%`, overflow ammesso) |
+| Asse Y | visibile (linea `#333`), label `#555` 10 px, splitLine `#1a1a1a`, formatter `{value}%` |
+| Y range | fisso 0–100 |
 | Animation | `false` (aggiornamento diretto) |
-| KPI overlay | bianco, 48px (`KPI_FONT`) monospace bold, **in basso al centro** del grafico (sopra l'asse X, z sopra le linee) — media (A+B)/2 arrotondata e limitata a 0–100, suffisso `%`. Con `peak`: mostra `100%`, cresce fino a ~81px e pulsa rosso↔blu con glow (~1.6 Hz). "DISCONNECTED" (power off) appare subito sopra il numero |
+| KPI overlay | bianco, 48 px (`KPI_FONT`) monospace bold, **in basso al centro** sopra l'asse X. Valore = media (A+B)/2 arrotondata e limitata a 0–100, suffisso `%`. Con `peak`: mostra `100%`, cresce fino a ~81 px e pulsa rosso↔blu con glow (~1.6 Hz). Power off: scritta "DISCONNECTED" sopra il numero |
 | Background | trasparente (eredita nero da body) |
 
 ### Parametri configurabili
-- `this.maxPoints` — lunghezza finestra temporale
-- Y `min`/`max` — range asse verticale
-- `smooth` — fattore curvatura (0 = spezzata, 1 = molto curva)
+- `this.maxPoints` (240) — lunghezza finestra
+- Y `min`/`max` (0/100)
+- `smooth` (0.5) — curvatura
 - Colori linea/area/glow
 
 ---
 
 ## 2. ECG Sweep (`charts/ecg.js`)
 
-**Tecnologia**: HTML5 Canvas (rendering diretto)
-**Posizione**: bottom-left (40% altezza × 50% larghezza)
-**KPI**: `heartRate` (controlla frequenza picchi, NON altezza)
-**Cadenza aggiornamento**: ogni frame (~60fps via requestAnimationFrame)
+**Tecnologia**: HTML5 Canvas (rendering diretto), canvas separato per i cuoricini
+**Posizione**: in basso a sinistra (40% altezza × 1/3 larghezza)
+**KPI**: `heartRate` (controlla la frequenza dei picchi, NON l'altezza)
+**Cadenza aggiornamento**: ogni frame (rAF)
 
 ### Comportamento
-1. Un cursore luminoso si muove da sinistra a destra (2 pixel/frame)
-2. Disegna la forma d'onda PQRST dell'elettrocardiogramma
-3. Davanti al cursore: gap nero (18px di "gomma")
-4. Dietro al cursore: scia che si dissolve gradualmente (effetto fosforo CRT)
-5. Quando il cursore raggiunge il bordo destro, ricomincia da sinistra
-6. **Power off (P)**: blackout istantaneo — canvas nero di colpo, nessun fade. Al riaccensione il sweep riparte.
+1. Un cursore luminoso avanza da sinistra a destra di **3 px per frame**.
+2. Disegna la forma d'onda PQRST (`_wave`).
+3. Davanti al cursore: gap nero di 18 px ("gomma").
+4. Dietro al cursore: scia che si dissolve (effetto fosforo CRT).
+5. Al bordo destro ricomincia da sinistra.
+6. **Power off (P)**: blackout istantaneo — canvas nero di colpo, cuoricini azzerati. Al riaccensione il sweep riparte.
 
-### Forma d'onda PQRST (fase 0→1 = un battito completo)
+### Forma d'onda PQRST (fase 0→1 = un battito)
 
 ```
 Fase    Componente    Valore
@@ -68,122 +68,119 @@ Fase    Componente    Valore
 ```
 
 ### Frequenza dei picchi
-- `phasePerPixel = (heartRate / 72) × (3.5 / canvasWidth)`
-- A 72 BPM (baseline): ~3.5 cicli completi visibili nell'intera larghezza
-- Con W (heartRate ↑ fino a ~180): picchi più ravvicinati, più cicli visibili
-- Con S (heartRate ↓ fino a ~50): picchi più distanziati, meno cicli visibili
+- Incremento di fase per pixel: `(heartRate / 72) × (3.5 / larghezza)`
+- A 72 BPM: ~3.5 cicli visibili nell'intera larghezza
+- W (heartRate ↑): picchi più ravvicinati; S (↓): più distanziati
 
 ### Effetto fosforo CRT
 - Ogni frame: overlay `rgba(0,0,0,0.04)` su tutto il canvas → dissolvenza graduale
-- Gap ahead: rettangolo nero pieno davanti al cursore
+- Gap ahead: rettangolo nero di 18 px davanti al cursore
 - Segmento corrente: disegnato DOPO il fade → sempre luminoso
-- Il decadimento da 100% a ~5% richiede ~75 frame (~1.3s a 60fps)
+- Decadimento da 100% a ~5% in ~75 frame (~1.3 s a 60 fps)
+
+### Cuoricini (solo con `peak > 0.3`)
+- Ogni picco R emette 2–4 cuoricini dal punto del cursore; in più cuoricini ambientali che salgono dal basso (probabilità `0.12 × peak` per frame).
+- Colori alternati `#ff4757` / `#4d6bff`, salgono ondeggiando, svaniscono in 2.2–3.8 s.
+- Max 90 cuoricini. Power off li azzera.
+- Disegnati su `this.layer` (canvas sovrapposto, ripulito a ogni frame).
 
 ### Stile attuale
 | Proprietà | Valore |
 |-----------|--------|
-| Colore traccia | `#ff7070` (rosso pallido) |
-| Glow traccia | `shadowColor: #ff7070`, `shadowBlur: 12` |
-| Larghezza linea | 2.5px |
-| Fade rate | `rgba(0,0,0,0.04)` per frame |
-| Gap eraser | 18px ahead |
-| DPR | gestito via `setTransform` per rendering crisp su HiDPI |
+| Colore traccia | `#ff7070` (rosso pallido); in chaos: hue che ruota |
+| Glow traccia | `shadowColor` = colore traccia, `shadowBlur: 12` |
+| Larghezza linea | 2.5 px |
+| Fade | `rgba(0,0,0,0.04)` per frame |
+| Gap eraser | 18 px avanti |
+| DPR | gestito via `setTransform` per rendering nitido su HiDPI |
 
 ### Parametri configurabili
-- `step` (pixel/frame) — velocità sweep
-- Fade alpha (0.04) — persistenza scia
-- Eraser width (18px) — ampiezza gap
-- Ampiezza verticale (`this.height × 0.35`)
-- Colori traccia/dot/glow
+- passo (3 px/frame) — velocità dello sweep
+- alpha del fade (0.04) — persistenza della scia
+- larghezza gomma (18 px)
+- ampiezza verticale (`height × 0.35`)
 
 ---
 
 ## 3. Bar Chart (`charts/bars.js`)
 
 **Tecnologia**: ECharts 5 (bar chart)
-**Posizione**: bottom-right (40% altezza × 50% larghezza)
-**KPI**: efficiency, load, saturation, throughput/11, 100-latency/1.8
-**Cadenza aggiornamento**: ogni 150ms (con micro-jitter tra i tick KPI)
+**Posizione**: in basso a destra (40% altezza × 1/3 larghezza)
+**KPI**: `pressure`, `efficiency`, `throughputA`, `load`, `latency` (invertita), `saturation`, `flowRate`
+**Cadenza aggiornamento**: ogni tick (500 ms); in chaos ogni frame (animazione 100 ms); al ritorno dalla pausa di rendering
 
 ### Comportamento
-- 7 barre verticali, ciascuna derivata da un KPI diverso
-- Le barre salgono e scendono lentamente con transizioni animate (450ms, cubicInOut)
-- Ogni barra ha un colore diverso con gradient verticale (base semitrasparente → top pieno)
-- Valori clampati a [2, 100]
+- **7 barre** verticali, una per KPI (tabella sotto). Valori clampati a [0, 100].
+- Transizioni animate: 450 ms `cubicInOut` (100 ms in chaos).
+- Gradient verticale per barra: colore con alpha `88` alla base → colore pieno in cima.
 
-### Mapping KPI → barre
+### Palette e mapping KPI → barre
 
-| Barra | KPI sorgente | Trasformazione | Colore |
-|-------|-------------|----------------|--------|
-| A | efficiency | diretto | `#ff7070` (rosso pallido) |
-| B | load | diretto | `#ff8585` |
-| C | saturation | diretto | `#ff9a9a` |
-| D | throughputA | diretto (0-100) | `#ffb0b0` |
-| E | latency | 100×P - lat/1.8 (power-safe) | `#ffc5c5` |
+| # | KPI sorgente | Trasformazione | Colore base |
+|---|-------------|----------------|-------------|
+| 1 | `pressure` | diretto (sempre alta, ~60–85) | `#f3b746` |
+| 2 | `efficiency` | diretto | `#eaa03e` |
+| 3 | `throughputA` | diretto (0–100) | `#e18937` |
+| 4 | `load` | diretto | `#d87230` |
+| 5 | `latency` | `100×P − latency/1.8` (power-safe, inversa) | `#cf5b28` |
+| 6 | `saturation` | diretto | `#c64421` |
+| 7 | `flowRate` | diretto | `#be2d1a` |
+
+La palette va da `#f3b746` (giallo) a `#be2d1a` (rosso), interpolata tra le 7 barre.
 
 ### Stile attuale
 | Proprietà | Valore |
 |-----------|--------|
-| Animation | `true`, 450ms, `cubicInOut` |
-| Bar width | 80% (barre ravvicinate) |
+| Bar width | 75% |
 | Border radius | `[4, 4, 0, 0]` (top arrotondato) |
-| Gradient | `LinearGradient(0,1,0,0)` — colore+88 (base) → colore pieno (top) |
-| Asse Y | visibile, labels 0-100, unit name "10⁻³ mg/lt" |
-| Label barre | show=true, position=top, valore arrotondato |
-| Y max | 100 |
+| Label | show, position top, valore arrotondato; `#888` (`#fff` e bold al peak o in chaos) |
+| Asse Y | visibile, `0–100`, name `10⁻³ mg/lt`, label `#555` 9 px |
 | Background | trasparente |
 
-### Variabilità barre
-Le ampiezze rumore nel motore KPI sono state aumentate e differenziate per barra:
-efficiency=18, load=14, saturation=22, latency=25. Questo crea movimento ampio e non uniforme.
+### Chaos e "100"
+- **Chaos**: 7 colori HSL con base `(Date.now()/30) % 360` e passo 51°, rotanti.
+- **Peak**: colori mescolati verso la palette blu→viola→rosso (`_peakColors`); da p > 0.5 la palette ruota di una posizione ogni 500 ms (shimmer).
+
+### Variabilità
+Ampiezze del rumore (× `cm`): efficiency 22, load 20, saturation 25, latency 25, pressure 16, flowRate 22 — movimento ampio e non uniforme. Il wobble (±8–18) si somma alle barre 1, 2, 4, 5, 6, 7 e alla barra 3 (throughputA).
 
 ### Parametri configurabili
-- `_colors()` — palette (array di 5 hex)
+- `_defaultColors()` / `_peakColors()` — palette
 - `animationDuration` / `animationEasing`
-- `barWidth`
-- Border radius
-- Y max
+- `barWidth`, border radius, Y max
 - Mapping KPI (nell'`update`)
 
 ---
 
 ## 4. Overlay FX (`charts/overlay.js`)
 
-**Tecnologia**: HTML5 Canvas (full-screen, pointer-events:none, z-index:999)
-**Posizione**: sovrapposto all'intero dashboard
-**Attivazione**: `kpis.chaos > 0.1`
-**Cadenza aggiornamento**: ogni frame (rAF)
+**Tecnologia**: HTML5 Canvas full-screen, `pointer-events: none`, `z-index: 999`
+**Attivazione**: `kpis.chaos ≥ 0.1` (sotto: particelle ed effetti azzerati)
+**Cadenza**: ogni frame (rAF)
 
-### Effetti (spawn ogni 7-15s, irregolare)
+### Effetti (spawn ogni **2–4 s**, irregolare)
 
 | Tipo | Descrizione |
 |------|-------------|
-| Confetti | 70 particelle colorate cadono dall'alto con gravità e rotazione |
-| Laser | 6 linee luminose casuali attraverso lo schermo, fade 1.5s |
-| Glitch | 15 blocchi colorati che lampeggiano per ~0.8s |
+| Confetti | 70 particelle colorate (hsl casuale) cadono dall'alto con gravità e rotazione |
+| Laser | 6 linee luminose casuali attraverso lo schermo, sfalsate di 120 ms, dissolvenza in 1.5 s |
+| Glitch | 15 rettangoli colorati che lampeggiano per 0.7–1.2 s, con inizio sfalsato fino a 600 ms |
 
-### Chaos colors (nei chart)
-- **Trend**: linee cambiano hue HSL in rotazione continua (hA, hA+120°)
-- **ECG**: colore traccia ruota hue ogni frame
-- **Bars**: 5 hue equidistanti (base + i×72°) rotanti
+Opacità globale proporzionale a `C` (chaos). Gli effetti sono dati semplici (nessuna closure per frame).
 
-## Effetto "100" (`kpis.peak`)
+---
 
-Quando il livello raggiunge il 100 (vedi `peak` in 02-engine-kpi.md):
+## 5. Brain (`charts/brain.js`)
 
-- **Trend**: il KPI (in basso al centro) si fissa a `100%`, si ingrandisce e pulsa tra `#ff4757` e `#3742fa` con alone luminoso.
-- **Bars**: la palette sfuma da giallo→rosso a blu→viola→rosso (`_peakColors`, stesse tinte delle linee e dei cuori) e ruota di una posizione a ogni tick (shimmer). Etichette bianche in grassetto. In chaos prevalgono i colori chaos.
-- **ECG**: canvas separato sopra la traccia (`this.layer`, ripulito a ogni frame). Ogni picco R emette 2–4 cuori; altri salgono dal basso. Colori alternati rosso `#ff4757` / blu `#4d6bff`, salgono ondeggiando e svaniscono in 2–4s. Max 90 cuori. Power off li azzera.
+**Tecnologia**: HTML5 Canvas 2D
+**Posizione**: in basso al centro (40% altezza × 1/3 larghezza)
+**KPI**: `level` (live, per frame), `power`, `chaos`
+**Cadenza**: ogni frame (rAF)
 
-## 4. Brain (`charts/brain.js`)
-
-**Posizione**: in basso al centro, tra ECG e bars.
-**KPI**: `level` (live, per-frame), `power`, `chaos`
-**Cadenza aggiornamento**: ogni frame (rAF), Canvas 2D
-
-- Disegna `static/img/brain.jpg` adattata al pannello (contain, centrata); si attenua con `power` (25% a power off).
-- **Maschera della sagoma** (calcolata una volta al caricamento dell'immagine, a 200 px di larghezza): soglia sui pixel viola (`max(R,B) > 50`) → dilatazione r=4 per chiudere i vuoti del wireframe → flood-fill dello sfondo dai bordi → erosione r=5. I punti interni (~10.000) sono l'unico posto dove nascono i cerchi: **mai sullo sfondo nero**.
-- **Cerchi di attività**: colori casuali tra bianco `#ffffff`, rosso `#ff4757`, blu `#4d6bff` (in chaos: tinte casuali); gradiente radiale con blending additivo (`lighter`); crescono con ease-out e svaniscono.
+- Disegna `static/img/brain.jpg` adattata al pannello (contain, centrata); si attenua con `power` (alpha `0.25 + 0.75·P`).
+- **Maschera della sagoma** (calcolata una volta al caricamento, a 200 px di larghezza): soglia sui pixel viola (`max(R,B) > 50`) → dilatazione di 4 px per chiudere i vuoti del wireframe → flood-fill dello sfondo dai bordi → erosione di 5 px. I punti interni sono l'unico posto dove nascono i cerchi: **mai sullo sfondo nero**.
+- **Sprite precalcolati**: il glow di ogni colore è un canvas 64 px disegnato una volta sola (cache per colore) e poi applicato con `drawImage`; le emoji sono canvas 128 px, anch'essi in cache. Niente gradienti radiali né `fillText` per frame: così la modalità chaos resta a frame rate pieno.
+- **Cerchi di attività**: colori bianco `#ffffff`, rosso `#ff4757`, blu `#4d6bff`; in chaos **12 tinte** quantizzate (hsl, passo 30°, 90%/60%). Blending additivo (`lighter`); crescono con ease-out e svaniscono.
 - **Dipendenza dal livello**:
 
 | level | nascite/s | vita media | cerchi attivi (~) |
@@ -192,8 +189,8 @@ Quando il livello raggiunge il 100 (vedi `peak` in 02-engine-kpi.md):
 | 0.5   | 13.5      | ~1.2 s     | 16 |
 | 1     | 49.5      | ~0.6 s     | 31 |
 
-  Formula: `rate = (1.5 + 48 × L²) × P` (×2 in chaos, 0 a power off); `life = (1700 − 1100 × L) ms × [0.7–1.3]`; raggio `(0.008 + rand × (0.012 + 0.012 × L)) × larghezza immagine`. Max 260 cerchi.
-- **Emoji in chaos**: solo con chaos attivo, il 30% delle nascite è un'emoji (🐴 🐱 🐬 💃 🕺) invece di un cerchio, sempre in un punto interno della sagoma. Appaiono con un "pop" (ingrandimento con rimbalzo), ondeggiano/ruotano, a volte specchiate, e svaniscono in 1.3–2.2 s. Massimo 18 contemporanee. Disegnate sopra i cerchi con blending normale (colori fedeli). Font: Segoe UI Emoji / Apple Color Emoji / Noto Color Emoji.
-- Parametri principali in testa al file: `MASK_W`, `MAX_DOTS`, `COLORS`, `CHAOS_EMOJI`, `EMOJI_SHARE`, `MAX_EMOJI`.
+  Formule: `rate = (1.5 + 48·L²) × P` (×2 in chaos, 0 a power off); `vita = (1700 − 1100·L) ms × [0.7–1.3]`; raggio `(0.008 + rand × (0.012 + 0.012·L)) × larghezza immagine`. **Max 260 cerchi.**
+- **Emoji in chaos**: il 30% delle nascite è un'emoji (🐴 🐱 🐬 💃 🕺) invece di un cerchio. Pop (ingrandimento con rimbalzo), ondeggiamento/rotazione, a volte specchiate, svaniscono in 1.3–2.2 s. **Massimo 18** contemporanee. Disegnate sopra i cerchi con blending normale (colori fedeli). Font: Segoe UI Emoji / Apple Color Emoji / Noto Color Emoji.
+- Costanti in testa al file: `MASK_W`, `MAX_DOTS`, `COLORS`, `CHAOS_EMOJI`, `EMOJI_SHARE`, `MAX_EMOJI`, `CHAOS_HUES`, `DOT_SPRITE`, `EMOJI_SPRITE`.
 
 > Debug: `window.__viz.engine` e `window.__viz.charts` (definiti in `app.js`) permettono di ispezionare lo stato dalla console del browser.

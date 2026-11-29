@@ -87,6 +87,21 @@ export class KPIEngine {
         }
     }
 
+    // Explicit setters (used by the show sequencer): no implicit resets.
+    setLevel(x01) {
+        const x = Number(x01);
+        if (!Number.isFinite(x)) return;
+        this.targetLevel = Math.max(0, Math.min(1, x));
+    }
+
+    setPower(on) {
+        this.targetPower = on ? 1 : 0;
+    }
+
+    setChaos(on) {
+        this.targetChaos = on ? 1 : 0;
+    }
+
     _rand(a, b) { return a + Math.random() * (b - a); }
 
     // Schedule / expire wobble events (called every frame from step()).

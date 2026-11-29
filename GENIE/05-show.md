@@ -1,0 +1,220 @@
+# 05 — Show framework (sequenza di eventi) — CONTRATTO
+
+Questo file è il contratto tra server, palco (`/`), regia (`/regia`), editor (`/editor`) e test.
+La logica pura dello stato è in `static/js/show/state.js` (già scritto: NON cambiarne l'API senza aggiornare questo file).
+
+Esecuzione prevista: **laptop locale offline**, Chrome. `python app.py` (o `avvia-show.bat`) → http://127.0.0.1:8000 (env `HOST`, `PORT`).
+Tutto deve funzionare senza internet (ECharts è in `static/vendor/echarts.min.js`, nessuna CDN).
+Il contratto descrive l'implementazione v2.0 (le differenze rispetto alla stesura iniziale sono già riportate nel testo).
+
+---
+
+## 1. File `show.json`
+
+Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDIA_DIR` (default `<root>/media`, solo file di primo livello).
+
+```json
+{
+  "version": 1,
+  "title": "Prova generale",
+  "events": [
+    { "id": "c_a1", "type": "level", "value": 80, "label": "Sale la tensione", "notes": "dopo la battuta X" },
+    { "id": "c_a2", "type": "power", "on": false },
+    { "id": "c_a3", "type": "chaos", "on": true },
+    { "id": "c_a4", "type": "audio_play", "file": "esempio-mp3.mp3", "mode": "overlay", "volume": 1, "loop": false },
+    { "id": "c_a5", "type": "audio_stop" },
+    { "id": "c_a6", "type": "video_play", "file": "esempio-mkv.mkv", "volume": 1 },
+    { "id": "c_a7", "type": "video_stop" },
+    { "id": "c_a8", "type": "image_show", "file": "esempio-png.png" },
+    { "id": "c_a9", "type": "image_hide" }
+  ]
+}
+```
+
+| type | campi | note |
+|------|-------|------|
+| `level` | `value` int 1..100 | engine.targetLevel = value/100, transizione morbida esistente (molla) |
+| `power` | `on` bool | esplicito, NON toggle |
+| `chaos` | `on` bool | esplicito, NON toggle |
+| `audio_play` | `file` (.wav .mp3 .ogg), `mode` `overlay`(default)\|`replace`, `volume` 0..1 (default 1), `loop` bool (default false) | `replace` = ferma tutti gli audio poi suona |
+| `audio_stop` | — | ferma TUTTI gli audio, secco |
+| `video_play` | `file` (.mkv .mp4 .webm), `volume` 0..1 (default 1) | sostituisce un eventuale video in corso |
+| `video_stop` | — | |
+| `image_show` | `file` (.png .jpg .jpeg .webp .gif) | schermo nero + immagine (contain), copre tutto |
+| `image_hide` | — | |
+
+Comuni: `id` (stringa unica, obbligatoria), `label` e `notes` opzionali (solo per regia/editor). Validazione: `validateShow()` in state.js (client) e la sua copia Python nel server (stesse regole, stessi messaggi in italiano). Un file media inesistente NON è un errore di validazione: è un **warning** al salvataggio e un errore runtime in regia.
+
+## 2. Semantica (implementata da `state.js`)
+
+- `cursor` = numero di eventi già eseguiti (0..N). FRECCIA DESTRA esegue `events[cursor]` e fa `cursor++` (a fine lista: no-op). FRECCIA SINISTRA fa `cursor--` e annulla `events[cursor]` (a 0: no-op).
+- Stato "persistente" `{level, power, chaos, image}` = `computeState(events, cursor)`; default `{50, true, false, null}`.
+- POWER ON da spento → level 30; CHAOS OFF da acceso → level 30 (come i tasti P/L).
+- Immagine: resta finché arriva `level`/`power`/`chaos`/`video_play`/`image_show` (sostituisce)/`image_hide`. Gli eventi audio e `video_stop` NON la tolgono.
+- Video: resta finché `video_stop`, nuovo `video_play` o fine file (poi sfuma e torna l'interfaccia). LEVEL/POWER/CHAOS agiscono sotto, invisibili. Un'immagine copre il video ma il video (e il suo audio) continua.
+- **Avanti**: `newS = applyEvent(prevS, ev)`; applicare all'engine SOLO i campi cambiati tra prevS e newS, più il campo principale dell'evento (es. `power on` → `engine.setPower(true)` anche se già on, perché l'operatore potrebbe averlo spento a mano). L'immagine viene sempre allineata a `newS.image`.
+- **Indietro (undo)**: applicare l'INTERO `computeState(events, cursor)` (sovrascrive gli override manuali W/S/P/L). Media: se l'evento annullato è `audio_play` → fermare solo l'audio lanciato da quel cue (per `id`); se `video_play` → fermare il video se è quello lanciato da quel cue; `audio_stop`/`video_stop` annullati → NON rilanciano nulla.
+- **goto(i)** (solo da regia, per le prove): `cursor = i`, applica l'intero stato, ferma tutti gli audio e il video. Con «Vai al cue selezionato» il cue selezionato diventa quindi il PROSSIMO (`events[i]`), non quello già eseguito.
+- Tasti manuali W/S/P/L restano come oggi (nudge/toggle). Tutti i `keydown` con `e.repeat === true` vengono ignorati; W/S/P/L/F con Ctrl/Alt/Meta vengono ignorati. Frecce: `preventDefault`. Solo palco: `F` = toggle fullscreen.
+
+## 3. API server (`app.py`)
+
+| Metodo | Path | Risposta |
+|--------|------|----------|
+| GET | `/` | palco (`templates/index.html`) |
+| GET | `/regia` | regia (`templates/regia.html`) |
+| GET | `/editor` | editor (`templates/editor.html`) |
+| GET | `/media/<name>` | file da media dir, **Range → 206** (`send_from_directory`, `conditional=True`); 404 `{"error":"file non trovato"}` se assente, nascosto, sottocartella o traversal |
+| GET | `/api/show` | 200 show JSON. File assente → 200 `{"version":1,"title":"","events":[]}`. File corrotto → 500 `{"error": "..."}` |
+| PUT | `/api/show` | body JSON (max 1 MB). Errori strutturali → 400 `{"errors":[{"index","id","errors":[...]}]}`; errori di primo livello (es. `events` non è una lista) usano `index: -1`. Body non JSON o non oggetto → 400 con `index: -1`. Body oltre 1 MB → 413 `{"error":"show troppo grande (max 1 MB)"}`. Scrittura fallita → 500 `{"error":"salvataggio fallito: ..."}`. OK → 200 `{"ok":true,"warnings":[...]}`; scrittura atomica (tmp + `fsync` + `os.replace`), versione precedente copiata in `show.json.bak` |
+| GET | `/api/media` | `{"files":[{"name","kind":"audio"\|"video"\|"image","size"}]}` ordinati per nome; solo estensioni ammesse, niente file nascosti/sottocartelle |
+
+`warnings` = lista di stringhe, es. `"evento 3 (c_a6): file non trovato: x.mkv"`.
+
+## 4. Palco — moduli JS
+
+Tutti sotto `static/js/show/`, ES modules, nessuna dipendenza esterna.
+
+| Modulo | Classe / export | Responsabilità |
+|--------|-----------------|----------------|
+| `state.js` | funzioni pure | modello (vedi sopra) |
+| `sequencer.js` | `Sequencer` | carica show, cursor, `next()`, `prev()`, `goto(i)`, `reload()`; applica stati a engine/image; lancia media |
+| `audio.js` | `AudioManager` | `play(cueId, url, {mode, volume, loop, file})`, `stopAll()`, `stopCue(cueId)`, `status()`; max 8 voci (oltre: ferma la più vecchia); rilascio elementi a fine/stop (`pause(); removeAttribute('src'); load()`) |
+| `video.js` | `VideoPlayer` | finto player full-screen (vedi §6); `play(cueId, url, file, volume)`, `stop()`, `tick()`, `status()`; un solo video, smontato a stop/fine/errore |
+| `image.js` | `ImageLayer` | `show(url, file, cueId)`, `preload(url)`, `hide()`; fade 300 ms; cache LRU di immagini decodificate (max 5, bitmap grandi); `hide()` annulla le richieste pendenti |
+| `link.js` | `Link` | BroadcastChannel `viz-show` (vedi §5) |
+| `fps.js` | `FpsMeter` | FPS media 1 s; minimo dall'ultimo reset che include anche gli stall visibili > 500 ms |
+
+Il sequencer precarica l'immagine del cue successivo (`preload`) se è un `image_show`, così appare senza ritardo.
+
+`engine.js` aggiunge setter espliciti SENZA reset impliciti: `setLevel(x01)`, `setPower(bool)`, `setChaos(bool)` (usati dal sequencer). I metodi esistenti `nudge/togglePower/toggleChaos` restano per i tasti manuali.
+
+Livelli z-index: dashboard < overlay chaos (999) < `#video-layer` (1000) < `#image-layer` (1100).
+
+**Pausa rendering**: quando video o immagine coprono completamente lo schermo (opacità piena), il loop NON chiama `update()` di grafici e overlay; `engine.step/tick` continuano. Esposto come `renderPaused`.
+
+**Robustezza**: ogni operazione media è in try/catch; `play()` rifiutato (autoplay, file mancante, codec) → errore registrato e inviato alla regia, la sequenza prosegue. `window.onerror`/`unhandledrejection` → registrati. Errori: ultimi 20 `{ts, msg, cueId}`.
+
+**Audio sbloccato**: `AudioContext().state === "running"` oppure `navigator.userActivation.hasBeenActive` (ricontrollato a ogni keydown/pointerdown sul palco) → `audioUnlocked`. Con `avvia-show.bat` Chrome parte con `--autoplay-policy=no-user-gesture-required` e il problema non si pone.
+
+**Autoplay bloccato** (Chrome aperto a mano e cue lanciati solo dalla regia: la finestra del palco non ha mai ricevuto un clic/tasto, quindi il browser rifiuta l'audio con `NotAllowedError`). Nessun media va perso:
+- **Audio**: la voce resta in lista come `blocked` (errore in regia, riga media "BLOCCATO: clicca sul palco") e **parte al primo clic o tasto sulla finestra del palco** (`AudioManager.resumeBlocked()`). Undo e `audio_stop` la eliminano normalmente.
+- **Video**: riparte subito **muto** (l'autoplay muto è sempre permesso), stato `muted` in regia ("SENZA AUDIO"), e riprende l'audio al primo clic/tasto sul palco (`VideoPlayer.resumeBlocked()`).
+- Sul palco, solo finché l'audio è bloccato, compare in basso a destra una scritta discreta grigia "♪ clic per abilitare l'audio"; in regia l'avviso rosso "Clicca una volta sulla finestra del palco". Dopo un clic l'attivazione resta valida per tutta la vita della pagina.
+- Test: `tests/e2e/test_12_autoplay_locked.py` (Chrome con la policy desktop di default; lo stato del palco è letto dalla regia perché `page.evaluate` di Playwright concede attivazione utente).
+
+### Hook di debug/test (`window.__viz`)
+
+```
+__viz.engine, __viz.charts            // già esistenti
+__viz.seq        // Sequencer: .cursor, .events, .state, next(), prev(), goto(i), reload() (Promise)
+__viz.audio      // AudioManager: .voices (array {cueId, file, el}), status()
+__viz.video      // VideoPlayer: .el (HTMLVideoElement|null), .cueId, status()
+__viz.image      // ImageLayer: .current (file|null), .visible (bool)
+__viz.fps        // FpsMeter: .fps, .min, reset()
+__viz.errors     // array errori
+__viz.status()   // oggetto status (§5)
+__viz.ready      // Promise risolta quando lo show è caricato
+```
+
+## 5. Protocollo BroadcastChannel `viz-show`
+
+Regia/editor → palco:
+```
+{ "type": "cmd", "cmd": "next" | "prev" | "goto" | "key" | "reload" | "stopAllMedia" | "ping", "index"?: int, "key"?: "w"|"s"|"p"|"l" }
+```
+Palco → tutti:
+```
+{ "type": "status",
+  "cursor": 3, "total": 12, "title": "...",
+  "state":  { "level": 80, "power": true, "chaos": false, "image": null },   // stato di sequenza
+  "engine": { "level": 0.79, "power": 1, "chaos": 0, "peak": 0 },          // valori live arrotondati a 2 decimali
+  "audio":  [ { "cueId": "c_a4", "file": "x.mp3", "t": 12.3, "dur": 180.0, "loop": false } ],
+  "video":  { "cueId": "c_a6", "file": "x.mkv", "t": 3.2, "dur": 95.0 } | null,
+  "fps": 59.8, "fpsMin": 54.1, "audioUnlocked": true, "renderPaused": false,
+  "errors": [ { "ts": 1764420000000, "msg": "...", "cueId": "c_a6" } ],
+  "showError": null | "messaggio se /api/show fallisce"
+}
+```
+Il palco invia `status` a ogni cambiamento, coalescato a massimo 1 ogni 100 ms, e comunque ogni 250 ms; risponde subito a `ping`. La regia considera il palco "non connesso" se non riceve status da > 2 s. L'editor, dopo un salvataggio riuscito, invia `{type:"cmd",cmd:"reload"}`. `reload`: rilegge `/api/show`, `cursor = min(cursor, N)`, applica l'intero stato, NON tocca i media in corso. Se la rilettura fallisce, il palco mantiene gli eventi precedenti e mostra `showError` (solo il primo caricamento parte con una lista vuota).
+
+## 6. Finto player video (stile cruscotto)
+
+Full-screen nero, monospace, palette del cruscotto (rosso `#ff4757`, blu `#3742fa`, grigi `#333/#555/#888`).
+- Barra superiore: pallino rosso lampeggiante + `PLAYBACK`, nome file maiuscolo, a destra `CH-01` e data/ora corrente.
+- Video al centro, `object-fit: contain`.
+- Barra inferiore: timecode `HH:MM:SS:FF / HH:MM:SS:FF` (25 fps), barra di avanzamento gradiente rosso→blu con glow, icone finte ◀◀ ▶/❚❚ ▶▶ (non cliccabili, puramente estetiche).
+- Fade-in 300 ms; a fine file o stop fade-out 400 ms poi smontaggio completo.
+- Stop subito dopo l'avvio: l'`AbortError` di `play()` causato dal `pause()` è ignorato (non è un errore nel log).
+
+## 7. Regia (`/regia`)
+
+**SOLO dark mode, sfondo nero `#000`, nessuna alternativa/toggle chiaro.** Testo chiaro, accenti rosso/blu del cruscotto.
+- Barra stato: palco connesso/non connesso, FPS (rosso se < 25), audio sbloccato (avviso grande se no: "Clicca una volta sulla finestra del palco"), render in pausa, engine live level/power/chaos.
+- Lista cue completa (indice, tipo, descrizione via `describeEvent`, label): già eseguiti attenuati, ultimo eseguito evidenziato, PROSSIMO marcato; autoscroll sul prossimo.
+- Pannelli grandi "ORA" (ultimo eseguito) e "PROSSIMO" con note.
+- Media: audio in corso (file, tempo/durata), video (file, barra avanzamento).
+- Log errori (ultimi 20).
+- Pulsanti: ◀ Indietro, Avanti ▶, Vai al cue selezionato (con conferma: il cue selezionato diventa PROSSIMO e i media in corso si fermano), Stop tutti i media, Ricarica show, Apri palco (`window.open("/", "viz-stage")`), link Editor.
+- Tastiera come il palco (frecce, W/S/P/L inviati via `cmd`), ignorando `e.repeat`.
+
+## 8. Editor (`/editor`)
+
+Dark come la regia. Carica `/api/show` e `/api/media`.
+- Titolo show; lista eventi con selezione; aggiungi (scelta tipo), duplica, elimina, sposta su/giù.
+- Form per evento in base al tipo; per i media, menu a tendina con i file di `/api/media` filtrati per kind (+ file attuale anche se mancante, segnalato).
+- Validazione live con `validateShow`; Salva (PUT) mostra errori 400 o warnings; indicatore modifiche non salvate + `beforeunload`.
+- Dopo salvataggio OK: invia `reload` sul canale.
+- Nessun upload (i file si copiano a mano in `media/`).
+
+## 9. Test
+
+Comandi:
+
+```bash
+node --test "tests/unit/*.test.mjs"                  # unit (su Windows usare il glob tra virgolette)
+python -m unittest tests.test_api                    # API Flask
+python -m unittest discover -s tests/e2e -t . -v     # E2E
+```
+
+| Suite | File | Test | Copre |
+|-------|------|------|-------|
+| Unit | `tests/unit/state.test.mjs` | 14 | `state.js`: `applyEvent`, `computeState`, `validateShow`, `describeEvent` |
+| Unit | `tests/unit/sequencer.test.mjs` | 22 | `sequencer.js` con engine/audio/video/image finti: load (errori inclusi), next/prev/goto, reload, `mediaUrl` |
+| API | `tests/test_api.py` | 24 | Flask test client su directory temporanee: pagine, `/media` (Range, 404), listing, `GET/PUT /api/show` (corrotto, atomico, `.bak`, warning, 400/413), tutte le regole di validazione |
+| E2E 01 | `test_01_sequencer.py` | 13 | cursore, frecce, auto-ripetizione ignorata, pressioni rapide, `goto`, `reload` |
+| E2E 02 | `test_02_engine_events.py` | 19 | LEVEL, POWER, CHAOS: valori, peak, reset a 30, interazione con W/S/P/L, undo |
+| E2E 03 | `test_03_audio.py` | 22 | AUDIO play/stop: overlay e replace, volume, loop (anche WAV), max 8 voci, undo per cue, file mancanti/corrotti, fine naturale |
+| E2E 04 | `test_04_video.py` | 25 | VIDEO play/stop: layer e cromatura, timecode, volume, render pause, sostituzione, fine, errori, fade-out, sequenze rapide |
+| E2E 05 | `test_05_image.py` | 18 | IMMAGINE: copertura, sostituzione, clear da altri eventi, undo, errori (layer nascosto), sequenze rapide |
+| E2E 06 | `test_06_chains.py` | 5 | catene di avanti/indietro su show misto, confronto con un modello di riferimento indipendente |
+| E2E 07 | `test_07_regia.py` | 24 | regia: connessione e lista cue, pulsanti, tastiera, modal "Vai al cue", media panel, FPS, error log, dark mode, riconnessione |
+| E2E 08 | `test_08_editor.py` | 27 | editor: caricamento, aggiungi/duplica/elimina/sposta, validazione live, salvataggio, warning, beforeunload, reload del palco dopo il salvataggio |
+| E2E 09 | `test_09_robustness.py` | 14 | show corrotto o malformato, reload fallito, codici API su HTTP, eccezioni e rejection catturate, log capped a 20, `ping`, comando sconosciuto |
+| E2E 10 | `test_10_perf.py` | 10 | budget FPS (`fps.min ≥ 25`) in idle, peak, chaos, chaos al 100, video, immagine, due audio + video, ripresa dopo immagine su chaos, CPU throttle 2× (4× informativo) |
+| E2E 11 | `test_11_soak.py` | 1 | ~60 s di avanti/indietro su show misto: heap e DOM |
+
+Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264), un server Flask avviato dal test su porta libera con show e media temporanei. Totale E2E: 178 test.
+
+## 10. Prestazioni e robustezza
+
+**Prestazioni**
+- **Pausa di rendering**: con video o immagine a schermo pieno, grafici e overlay non si aggiornano (vedi §4).
+- **Brain**: glow e emoji sono sprite precalcolati (una volta per colore; 12 tinte in chaos), disegnati con `drawImage`. Max 260 cerchi, max 18 emoji.
+- **Trend**: buffer di 240 punti, campionamento ogni 50 ms. **ECG**: canvas, 3 px per frame.
+- **Audio**: max 8 voci contemporanee (la più vecchia viene fermata); gli elementi finiti o fermati vengono rilasciati (`pause`, `removeAttribute('src')`, `load`).
+- **Video**: un solo video alla volta, smontato completamente a stop, fine o errore (nessun nodo residuo).
+- **Immagini**: cache LRU di 5 bitmap decodificate; il sequencer precarica l'immagine del cue successivo.
+- **Status**: coalescato (max 1 ogni 100 ms, più ogni 250 ms).
+
+**Robustezza**
+- Ogni operazione media in try/catch: un errore (file mancante, codec, autoplay rifiutato) viene registrato, inviato alla regia, e la sequenza prosegue.
+- `window.onerror` e `unhandledrejection` registrati nel log (ultimi 20).
+- Il loop di rendering è protetto da try/catch: un errore in un frame non ferma l'animazione.
+- File di show corrotto o assente: il palco resta funzionante e mostra `showError`.
+- **Palco e regia devono essere FINESTRE separate, mai schede della stessa finestra**: una scheda nascosta non riceve `requestAnimationFrame` e il palco si congelerebbe. `avvia-show.bat` apre due finestre e passa a Chrome `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows`, così il palco non viene rallentato neanche se coperto da un'altra finestra.
+
+**Misure** (test E2E in Chrome headless, `test_10_perf` e `test_11_soak`):
+- 60 FPS in tutti gli scenari: idle, level 100, chaos, chaos a 100, video, immagine, due audio + video, ripresa dopo immagine su chaos, incluso chaos con CPU throttle 2×.
+- Soak di 60 s con avanti/indietro continuo su show misto: heap +0.4 MB, DOM stabile.
+- Le misure sono headless: la verifica sul portatile dello show con GPU reale è in INDEX.md (TODO).

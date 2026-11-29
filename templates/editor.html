@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>VIZ - Editor</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/static/css/console.css">
+</head>
+<body class="editor">
+    <div id="ed-top">
+        <h1>EDITOR SHOW</h1>
+        <input id="title" data-testid="title" type="text" placeholder="Titolo dello show" autocomplete="off">
+        <span id="dirty" data-testid="dirty"></span>
+        <button id="btn-save" data-testid="btn-save" disabled>Salva</button>
+        <a href="/regia" target="viz-regia">Regia</a>
+    </div>
+    <div id="save-result" data-testid="save-result"></div>
+    <div id="ed-main">
+        <div id="ed-list-wrap">
+            <div id="ed-tools">
+                <select id="add-type" data-testid="add-type"></select>
+                <button id="btn-add" data-testid="btn-add">+ Aggiungi</button>
+                <button id="btn-dup" data-testid="btn-dup">Duplica</button>
+                <button id="btn-del" data-testid="btn-del">Elimina</button>
+                <button id="btn-up" data-testid="btn-up" title="Sposta su">&#9650;</button>
+                <button id="btn-down" data-testid="btn-down" title="Sposta giu">&#9660;</button>
+            </div>
+            <div id="event-list" data-testid="event-list"></div>
+        </div>
+        <div id="ed-form" data-testid="ed-form"></div>
+    </div>
+    <script type="module" src="/static/js/editor.js"></script>
+</body>
+</html>
