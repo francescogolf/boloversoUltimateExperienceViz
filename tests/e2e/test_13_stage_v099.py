@@ -94,8 +94,10 @@ class TestStageV099(E2EBase):
         for k in order:
             self.assertAlmostEqual(R[k]["t"], R["towers"]["t"], delta=tol)
             self.assertAlmostEqual(R[k]["h"], R["towers"]["h"], delta=tol)
-        # columns 1fr 1fr 1fr 1.25fr
-        self.assertAlmostEqual(R["ecg"]["w"] / R["towers"]["w"], 1.25, delta=0.03)
+        # columns 1fr 1fr 1fr 1.25fr; bottom row v0.99c: towers 0.6 / brain 1.4 / bars 1
+        self.assertAlmostEqual(R["ecg"]["w"] / R["bars"]["w"], 1.25, delta=0.04)
+        self.assertAlmostEqual(R["towers"]["w"] / R["bars"]["w"], 0.6, delta=0.03)
+        self.assertAlmostEqual(R["brain"]["w"] / R["bars"]["w"], 1.4, delta=0.03)
         self.assertAlmostEqual(R["bagai"]["w"], R["ecg"]["w"], delta=tol)
         # ECG horizontally aligned with the vitals column
         self.assertAlmostEqual(R["ecg"]["l"], R["hr"]["l"], delta=tol)

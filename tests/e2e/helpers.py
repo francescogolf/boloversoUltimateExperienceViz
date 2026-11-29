@@ -48,14 +48,22 @@ def get_media_dir():
     if _MEDIA_DIR:
         return _MEDIA_DIR
     d = tempfile.mkdtemp(prefix="viz-e2e-media-")
+    found = {}
     for name in REAL_FILES:
         src = REAL_MEDIA / name
         if not src.exists():
-            raise unittest.SkipTest("media/%s mancante: impossibile eseguire gli e2e" % name)
+            # the show folder changes over time: any file of the same type will do
+            ext = os.path.splitext(name)[1].lower()
+            alts = sorted(f for f in REAL_MEDIA.iterdir() if f.suffix.lower() == ext)
+            if not alts:
+                raise unittest.SkipTest("media/%s mancante (nessun %s in media/): impossibile eseguire gli e2e"
+                                        % (name, ext))
+            src = alts[0]
+        found[name] = src
         _link_or_copy(str(src), os.path.join(d, name))
-    shutil.copy(REAL_MEDIA / "esempio-png.png", os.path.join(d, "altra.png"))
-    shutil.copy(REAL_MEDIA / "esempio-png.png", os.path.join(d, "terza.png"))
-    shutil.copy(REAL_MEDIA / "esempio-wav.wav", os.path.join(d, "beep.wav"))
+    shutil.copy(found["esempio-png.png"], os.path.join(d, "altra.png"))
+    shutil.copy(found["esempio-png.png"], os.path.join(d, "terza.png"))
+    shutil.copy(found["esempio-wav.wav"], os.path.join(d, "beep.wav"))
     garbage = (b"this is definitely not a media file \x00\x01\x02" * 50)
     for name in ("rotto.mp3", "rotto.png", "rotto.mkv", "rotto.wav"):
         with open(os.path.join(d, name), "wb") as f:

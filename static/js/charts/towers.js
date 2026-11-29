@@ -11,6 +11,7 @@ const BASE_W = 8;          // metri, larghezza di base (circa uguale)
 const TAPER = 0.82;        // larghezza in cima / base
 const GROUND = "#2a3a72";
 const LABEL = "#8fa3d6";
+const TITLE_SPACE = 26;    // px kept free at the top for the box title (HTML overlay)
 const CHAOS_RATE = 1.6;    // 1/s, rampa di ingresso/uscita
 
 export class TowersChart {
@@ -40,11 +41,15 @@ export class TowersChart {
         this.canvas.height = Math.round(this.height * dpr);
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const w = this.width, h = this.height;
-        this.groundY = h * 0.80;
-        // common scale: Asinelli = 85% of the usable height (ground line to top margin)
-        this.pxm = 0.85 * (this.groundY - h * 0.04) / A_H;
-        this.baseX_G = w * 0.30;
-        this.baseX_A = w * 0.68;
+        // big labels (v0.99c): two lines under the ground, sized so that
+        // "GARISENDA" (left-aligned) and "ASINELLI" (right-aligned) fit side by side
+        this.fs = Math.max(12, Math.min(30, Math.round(Math.min(w / 11.5, h * 0.075))));
+        this.groundY = h - (this.fs * 2.55 + 8);
+        // common scale: Asinelli = 92% of the usable height (ground line to under the title)
+        this.pxm = 0.92 * (this.groundY - TITLE_SPACE - 6) / A_H;
+        // towers close together (as in Piazza di Porta Ravegnana)
+        this.baseX_G = w * 0.40;
+        this.baseX_A = w * 0.60;
         this.xG = this.baseX_G; this.xA = this.baseX_A;
         this._dirty = true;
     }
@@ -92,8 +97,7 @@ export class TowersChart {
         ctx.textAlign = align;
         ctx.font = "bold " + this.fs + "px monospace";
         ctx.fillText(name, x, y);
-        ctx.font = this.fs + "px monospace";
-        ctx.fillText(info, x, y + this.fs * 1.3);
+        ctx.fillText(info, x, y + this.fs * 1.25);
     }
 
     update(kpis) {
@@ -140,14 +144,16 @@ export class TowersChart {
         // ground
         ctx.strokeStyle = GROUND;
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(w * 0.04, this.groundY); ctx.lineTo(w * 0.96, this.groundY); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(w * 0.03, this.groundY); ctx.lineTo(w * 0.97, this.groundY); ctx.stroke();
         this._tower(this.xG, this.groundY, G_H, aG, sG, colG, true);
         this._tower(this.xA, this.groundY, A_H, aA, sA, colA, true);
-        // labels (fixed pose values, they do not dance)
-        this.fs = Math.max(10, Math.min(15, Math.round(h * 0.034)));
-        const ly = this.groundY + this.fs * 2.0;
-        this._label(this.baseX_G, ly, "GARISENDA", "48 m · 4°", "center");
-        this._label(this.baseX_A, ly, "ASINELLI", "97 m · 1,3°", "center");
+        // labels (fixed pose values, they do not dance): left one under Garisenda,
+        // right one under Asinelli, aligned to the box edges so they never overlap
+        ctx.textBaseline = "alphabetic";
+        const ly = this.groundY + 4 + this.fs;
+        const m = Math.max(4, w * 0.03);
+        this._label(m, ly, "GARISENDA", "4°", "left");
+        this._label(w - m, ly, "ASINELLI", "1,3°", "right");
         ctx.globalAlpha = 1;
     }
 }

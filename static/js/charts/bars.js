@@ -4,8 +4,11 @@
 
 export class BarsChart {
     constructor(container) {
+        // echarts.init empties the container: keep the box title and put it back on top
+        const title = container.querySelector(".box-title");
         this.chart = echarts.init(container);
         this.chart.setOption(this._base());
+        if (title && !title.isConnected) container.appendChild(title);
     }
 
     _defaultColors() {
@@ -64,7 +67,7 @@ export class BarsChart {
             animationDuration: 450,
             animationEasing: "cubicInOut",
             backgroundColor: "transparent",
-            grid: { top: 25, right: 15, bottom: 15, left: 40 },
+            grid: { top: 42, right: 15, bottom: 15, left: 40 },
             xAxis: {
                 type: "category",
                 show: false,

@@ -60,7 +60,7 @@ CSS Grid con 2 righe × 3 colonne:
 └──────────────┴──────────────┴──────────────┘
 ```
 
-- v0.99b (layout 1C, attuale): `grid-template-columns: 1fr 1fr 1fr 1.25fr`, righe `1fr 0.42fr 0.95fr`; trend su righe 1–2 colonne 1–3; BAGAI voce riga 1 col 4; battito | pressione riga 2 col 4; riga 3: torri, cervello, barre, ECG (ECG sotto i vitali). Dettagli in [05-show.md §12](05-show.md).
+- v0.99b (layout 1C, attuale): `grid-template-columns: 1fr 1fr 1fr 1.25fr`, righe `1fr 0.42fr 0.95fr`; trend su righe 1–2 colonne 1–3; BAGAI voce riga 1 col 4; battito | pressione riga 2 col 4; riga 3: torri, cervello, barre, ECG (ECG sotto i vitali). v0.99c: torri/cervello/barre in una sotto-griglia `#bottom-row` (colonne 1–3) `0.6fr 1.4fr 1fr`; titoli dei box in `.box-title`. Dettagli in [05-show.md §12](05-show.md).
 - (storico) v0.99 (layout C): `grid-template-columns: 2fr 1fr`, 3 righe `1fr`; trend su righe 1–2 a sinistra, bocca audio in riga 3 a sinistra; a destra cervello / ECG / barre. `gap: 4px`, `padding: 4px`, bordi pannelli `#1e1e28`. Dettagli in [05-show.md §11](05-show.md).
 - Sfondo `#000`, `overflow: hidden`.
 

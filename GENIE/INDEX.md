@@ -4,7 +4,7 @@
 
 Cruscotto animato (4 visualizzazioni) che simula dati di sensori reali, con un **framework di show a cue** per lo spettacolo teatrale: una sequenza di eventi (livello, power, chaos, audio, video, immagini) eseguita con le frecce da una regia separata. Sfondo nero. I grafici sono alimentati da un motore KPI condiviso.
 
-**Stato**: v0.99b "B.A.G.A.I." — layout 1C: trend + KPI gigante (cambia ogni ~3 s) a sinistra, linee rossa/blu speculari entro ±8 dal livello; a destra BAGAI voce (occhio HAL + barrette audio), sotto battito e pressione (≈110/80); in basso torri (Garisenda e Asinelli in scala reale, ballano solo in chaos), cervello, barre, ECG. Vedi [05-show.md §12](05-show.md).
+**Stato**: v0.99c (ritocchi palco: titoli box, torri strette con scritte grandi, cerchi del cervello netti e più radi, ECG centrato, battito 58–120 legato al livello, [05-show.md §14](05-show.md)) su base v0.99b "B.A.G.A.I." — layout 1C: trend + KPI gigante (cambia ogni ~3 s) a sinistra, linee rossa/blu speculari entro ±8 dal livello; a destra BAGAI voce (occhio HAL + barrette audio), sotto battito e pressione (≈110/80); in basso torri (Garisenda e Asinelli in scala reale, ballano solo in chaos), cervello, barre, ECG. Vedi [05-show.md §12](05-show.md).
 
 **Precedente**: v0.99 — layout C (trend + KPI gigante semitrasparente a sx, bocca audio sotto; cervello/ECG/barre a dx), bocca audio a due linee (bassi viola / acuti ciano), trend e barre più movimentati, eventi BARRA / RILASCIA BARRA e pannello Barre in regia. Vedi [05-show.md §11](05-show.md).
 

@@ -1,7 +1,8 @@
 // Brain "activity" — bottom-center panel. Canvas-based.
-// Draws static/img/brain.jpg and spawns glowing white/red/blue circles
-// at random points INSIDE the brain silhouette (never on the black background).
-// More circles, faster, as kpis.level rises. Purely for fun — no science here.
+// Draws static/img/brain.jpg and spawns crisp white/red/blue circles (exact
+// discs, no blur/glow, v0.99c) at random points INSIDE the brain silhouette
+// (never on the black background). More circles as kpis.level rises, but
+// sparser than v0.99b. Purely for fun — no science here.
 
 const IMG_SRC = "/static/img/brain.jpg";
 const MASK_W  = 200;          // mask resolution (width); height keeps aspect
@@ -13,32 +14,15 @@ const EMOJI_SHARE = 0.3;      // fraction of chaos spawns that are emoji
 const MAX_EMOJI   = 18;       // max emoji on screen at once
 const EMOJI_FONT  = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 
-// Perf: glow circles and emoji are pre-rendered ONCE into small offscreen
-// sprites and blitted with drawImage. Rasterizing color emoji with fillText
-// and building a radial gradient per circle every frame dropped chaos mode
-// to ~30 fps; with sprites it stays at display rate.
-const DOT_SPRITE   = 64;      // px, glow sprite size (radius = DOT_SPRITE/2)
+// Perf: emoji are pre-rendered ONCE into small offscreen sprites and blitted
+// with drawImage (fillText of color emoji every frame dropped chaos to ~30 fps).
+// Circles are plain arc fills: cheap, and fewer than before.
 const EMOJI_SPRITE = 128;     // px, emoji sprite size
 const CHAOS_HUES   = 12;      // chaos colors quantized to 12 hues (12 sprites)
-const _dotSprites = new Map();
 const _emojiSprites = new Map();
-
-function dotSprite(col) {
-    let s = _dotSprites.get(col);
-    if (s) return s;
-    s = document.createElement("canvas");
-    s.width = s.height = DOT_SPRITE;
-    const c = s.getContext("2d");
-    const R = DOT_SPRITE / 2;
-    const g = c.createRadialGradient(R, R, 0, R, R, R);
-    g.addColorStop(0, col);
-    g.addColorStop(0.35, col);
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    c.fillStyle = g;
-    c.fillRect(0, 0, DOT_SPRITE, DOT_SPRITE);
-    _dotSprites.set(col, s);
-    return s;
-}
+// spawn rate [circles/s] = (RATE_BASE + RATE_LEVEL * level^2) * power (x2 in chaos)
+const RATE_BASE = 0.7, RATE_LEVEL = 16;
+const TITLE_SPACE = 24;       // px kept free at the top for the box title
 
 function emojiSprite(e) {
     let s = _emojiSprites.get(e);
@@ -91,9 +75,10 @@ export class BrainChart {
 
         const iw = this.img.naturalWidth || 800;
         const ih = this.img.naturalHeight || 573;
-        const s = Math.min(this.width / iw, this.height / ih);
+        const availH = Math.max(1, this.height - TITLE_SPACE);
+        const s = Math.min(this.width / iw, availH / ih);
         const w = iw * s, h = ih * s;
-        this.fit = { x: (this.width - w) / 2, y: (this.height - h) / 2, w: w, h: h };
+        this.fit = { x: (this.width - w) / 2, y: TITLE_SPACE + (availH - h) / 2, w: w, h: h };
     }
 
     /* ---- brain silhouette mask → list of valid points ---- */
@@ -205,8 +190,9 @@ export class BrainChart {
         const P = kpis.power ?? 1;
         const chaosOn = (kpis.chaos || 0) > 0.5;
 
-        // spawn rate grows ~quadratically with level: ~1.5/s at 0 → ~50/s at 1
-        let rate = (1.5 + 48 * L * L) * P;
+        // spawn rate grows ~quadratically with level: ~0.7/s at 0 → ~17/s at 1
+        let rate = (RATE_BASE + RATE_LEVEL * L * L) * P;
+        this.rate = rate;                                   // test hook
         if (chaosOn) rate *= 2;
         if (P < 0.5) rate = 0;
         this.spawnAcc += rate * dt;
@@ -228,8 +214,7 @@ export class BrainChart {
             ctx.globalAlpha = 1;
         }
 
-        // glowing circles, additive blending
-        ctx.globalCompositeOperation = "lighter";
+        // crisp circles (exact discs: no gradient, no shadow)
         const alive = [];
         const emojis = [];
         for (let i = 0; i < this.dots.length; i++) {
@@ -244,12 +229,13 @@ export class BrainChart {
             const r = Math.max(1, d.r * f.w * (0.35 + 0.65 * grow));
 
             ctx.globalAlpha = alpha;
-            const R = r * 2.2;
-            ctx.drawImage(d.sprite || (d.sprite = dotSprite(d.col)), x - R, y - R, 2 * R, 2 * R);
+            ctx.fillStyle = d.col;
+            ctx.beginPath();
+            ctx.arc(x, y, r * 1.6, 0, Math.PI * 2);
+            ctx.fill();
             alive.push(d);
         }
         this.dots = alive;
-        ctx.globalCompositeOperation = "source-over";
 
         // emoji on top (normal blending, so their colors stay true)
         if (emojis.length) {

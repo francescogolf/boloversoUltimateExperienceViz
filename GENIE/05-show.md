@@ -285,7 +285,7 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 ### 12.2 BAGAI · voce (`static/js/charts/bagai.js`, sostituisce `mouth.js`)
 - Occhio "HAL 9000": cerchi concentrici (anello esterno `#151c3a` bordo `#2a3a72`, poi `#3a0a12`, `#8a1420`, `#d8202f`, `#ff8a93`, pupilla blu `#4d7dff`, riflesso bianco semitrasparente) su fondo nero. I raggi interni pulsano con il volume (RMS) dell'audio che anima BAGAI; a riposo un respiro lentissimo appena percettibile.
 - Sotto l'occhio una fila di **~48 barrette verticali** simmetriche rispetto a una linea orizzontale, alternate rosso `#ff3b4a` (bassi) / blu `#4d7dff` (acuti), con inviluppo a campana (centrali più alte). Altezze da `AnalyserNode` (spettro, bin logaritmici: rosse dalla banda bassa ~40–500 Hz, blu dalla banda alta ~1.5–8 kHz), auto-gain e smoothing come la bocca v0.99 (soglie basse: anche audio molto piano muove le barre). Silenzio = barrette minime (2 px) immobili.
-- Nome `B.A.G.A.I.` (ciano `#19e3ff`) + `v0.99` (viola `#a259ff`) in basso a sinistra del box. Nessun altro testo.
+- Nome `B.A.G.A.I.` + `v0.99` (entrambi viola `#a259ff` da v0.99c) in basso a sinistra del box. Nessun altro testo.
 - Stessa catena Web Audio della bocca (`AudioManager` → `input`), stesso flag `audio_play.mouth` (in editor l'etichetta diventa "anima BAGAI (voce)"). Hook test `__viz.bagai` con `levelLow`, `levelHigh`, `active`, `eyeScale`.
 - Canvas unico, barre disegnate con `fillRect` (niente allocazioni per frame), glow leggero solo sull'occhio (sprite pre-renderizzato o gradiente creato una volta).
 
@@ -306,3 +306,24 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 
 ### 12.6 KPI centrale più leggibile
 - Valore mostrato = `round(m)` più un piccolo jitter ±2, **campionato ogni ~3 s**; il passaggio al nuovo valore è un breve conteggio (~400 ms). Se il livello cambia di più di 8 punti (cue o W/S) il KPI si aggiorna subito (con lo stesso conteggio). Effetto "100" invariato.
+
+---
+
+## 13. Eventi simultanei ("insieme al precedente")
+
+- Campo opzionale su **qualsiasi** evento: `"with_prev": true` → l'evento parte **insieme al precedente**, con la stessa FRECCIA DESTRA. Più eventi consecutivi con `with_prev` formano un **gruppo** (es. AUDIO ▶ + IMMAGINE, LIVELLO + CHAOS + BARRA). Tipi qualsiasi, anche diversi.
+- Non ammesso sul primo evento (errore di validazione); valore solo booleano (`state.js` e `show_model.py`).
+- Sequencer: **avanti** esegue l'intero gruppo in ordine (stesse regole per evento di §2); **indietro** annulla l'intero gruppo (ferma i media lanciati da ciascun evento, poi applica una volta sola lo stato calcolato); **goto** su un indice interno a un gruppo va all'inizio del gruppo. Helper in `state.js`: `isLinked(ev)`, `groupBounds(events, i)`.
+- Editor: checkbox "insieme al precedente" (`data-testid=f-with-prev`, disabilitata sul primo evento); le righe collegate sono rientrate con `↳ +` (classe `linked`).
+- Regia: righe collegate rientrate con `↳ +`; le schede ORA e PROSSIMO mostrano tutto il gruppo (descrizioni unite da `+`, con label e note di ciascun evento).
+- Test: `tests/unit/groups.test.mjs`, `tests/test_api.py::test_with_prev_groups`, `tests/e2e/test_16_groups.py`.
+
+## 14. v0.99c — ritocchi del palco
+
+- **Titoli dei box** (`.box-title`, HTML sopra il grafico, monospace grassetto `#8fa3d6`, in alto a sinistra): `PENDENZA TORRI`, `BRAIN ACTIVITY`, `KEY PERFORMANCE INDICATORS`, `ECG`. Le barre (ECharts) rimettono il titolo dopo `echarts.init`, che svuota il contenitore; la griglia delle barre parte a `top: 42`.
+- **Riga in basso**: torri, cervello e barre stanno in `#bottom-row` (colonne 1–3) con `grid-template-columns: 0.6fr 1.4fr 1fr`: box torri stretto, cervello più largo, barre invariate; ECG invariato (col 4).
+- **Torri**: più vicine (basi a 40% e 60% della larghezza), Asinelli ≈ 92% dell'altezza utile sotto il titolo. Etichette grandi (`fs = clamp(12, min(w/11.5, h·0.075), 30)` px) su due righe sotto la linea di terra: `GARISENDA` / `4°` allineata a sinistra, `ASINELLI` / `1,3°` allineata a destra (non si sovrappongono mai).
+- **Cervello**: cerchi esatti (dischi pieni, niente sfumatura/glow), più radi: `rate = (0.7 + 16·L²) × P` (×2 in chaos). Immagine centrata nello spazio sotto il titolo.
+- **ECG**: la traccia PQRST (da −0.18 a +1.0) è centrata verticalmente nello spazio sotto il titolo: il suo punto medio coincide con il centro dell'area, la linea di base risulta più in basso della metà del box; ampiezza = 62% dell'area. `ECGChart._geom()` → `{cy, amp, mid}`.
+- **Battito** (`engine.heartRateBand(m)`, m = media delle linee rosso/blu = level×100×power): oscilla molto lentamente fra 58–62 a m = 0, 60–65 a m = 40 (salita lineare), poi sale sempre più forte (curva `^1.8`) fino a 100–120 a m = 100. L'ECG accelera di conseguenza.
+- **Nome**: `B.A.G.A.I.` nello stesso viola `#a259ff` della versione.

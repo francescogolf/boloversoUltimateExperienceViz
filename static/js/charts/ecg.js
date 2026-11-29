@@ -2,6 +2,9 @@
 // heartRate from engine controls PQRST frequency; cursor sweeps L→R.
 // At peak ("reached 100") each R-peak emits red/blue hearts on a separate layer.
 
+const WAVE_MAX = 1.0, WAVE_MIN = -0.18;   // extremes of _wave()
+const ECG_TITLE_SPACE = 24;               // px kept free at the top for the box title
+
 export class ECGChart {
     constructor(container) {
         this.container = container;
@@ -47,6 +50,17 @@ export class ECGChart {
         this.ctx.fillRect(0, 0, this.width, this.height);
         this.cursorX = 0;
         this.prevY = null;
+    }
+
+    /* ---- vertical placement (v0.99c) ----
+     * The PQRST trace spans WAVE_MIN..WAVE_MAX (S dip .. R peak). The whole
+     * trace is centred in the area below the title: its midpoint sits exactly
+     * at the centre of that area, so the baseline is lower than the middle. */
+    _geom() {
+        const top = ECG_TITLE_SPACE, avail = Math.max(1, this.height - top);
+        const amp = avail * 0.62 / (WAVE_MAX - WAVE_MIN);
+        const mid = top + avail / 2;
+        return { cy: mid + amp * (WAVE_MAX + WAVE_MIN) / 2, amp: amp, mid: mid };
     }
 
     /* ---- PQRST waveform (phase 0…1) ---- */
@@ -104,8 +118,8 @@ export class ECGChart {
             this.ecgPhase += (this.heartRate / 72) * (3.5 / this.width);
 
             const val = this._wave(this.ecgPhase);
-            const cy = this.height * 0.5;
-            const amp = this.height * 0.35;
+            const g = this._geom();
+            const cy = g.cy, amp = g.amp;
             const y = cy - val * amp;
 
             // line segment

@@ -59,6 +59,24 @@ const BAR_HOLD_CHAOS = 2.5;       // extra hold-oscillation factor per unit of c
 const BAR_HOLD_SECS  = 1.5;       // glide time to/from a held level [s]
 export const BAR_COUNT = 7;
 
+// Heart rate (v0.99c): driven by the mean m (0..100) of the red/blue trend lines.
+// Centre/half-range of a very slow oscillation:
+//   m = 0   -> 58..62     m = 40  -> 60..65     m = 100 -> 100..120
+// From 0 to 40 it rises gently (linear); from 40 to 100 it rises more and more
+// (convex curve, exponent HR_CURVE). Oscillation: two slow sines (~23 s and ~61 s).
+const HR_CURVE = 1.8;
+const HR_RATE1 = 2 * Math.PI / 23;   // rad/s
+const HR_RATE2 = 2 * Math.PI / 61;
+export function heartRateBand(m) {
+    m = Math.max(0, Math.min(100, m));
+    if (m <= 40) {
+        const t = m / 40;
+        return { lo: 58 + 2 * t, hi: 62 + 3 * t };
+    }
+    const t = Math.pow((m - 40) / 60, HR_CURVE);
+    return { lo: 60 + 40 * t, hi: 65 + 55 * t };
+}
+
 export class KPIEngine {
     constructor() {
         this.level = 0.5;
@@ -81,6 +99,9 @@ export class KPIEngine {
             ({ p1: Math.random() * 1000, p2: Math.random() * 1000 }));
         this.lastBars = new Array(BAR_COUNT).fill(0);   // last tick() bars (test hook)
         this.lastTrend = { m: 0, d: 0 };                // last sampleTrend() (test hook)
+        this._hrP1 = Math.random() * 6.28;              // heart-rate slow oscillators
+        this._hrP2 = Math.random() * 6.28;
+        this._hrT = 0;
         this._nextWob = Date.now() + this._rand(WOBBLE_GAP_MIN, WOBBLE_GAP_MAX) * 1000;
         this._noise = {};
         const keys = [
@@ -286,6 +307,19 @@ export class KPIEngine {
         return { throughputA: m + d, throughputB: m - d };
     }
 
+    // Heart rate (v0.99c): band from the trend mean, very slow oscillation inside it.
+    _heartRate(L, P, spike) {
+        const now = (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
+        const dt = this._hrT ? Math.min(2, now - this._hrT) : 0;
+        this._hrT = now;
+        this._hrP1 += dt * HR_RATE1;
+        this._hrP2 += dt * HR_RATE2;
+        const b = heartRateBand(L * 100 * P);
+        const osc = Math.sin(this._hrP1) * 0.6 + Math.sin(this._hrP2) * 0.4;   // -1..1
+        const hr = (b.lo + b.hi) / 2 + osc * (b.hi - b.lo) / 2;
+        return (hr + spike(80)) * P;
+    }
+
     // Slow KPI snapshot (every 500ms) — uses the current smooth level.
     tick() {
         const L = this.level;
@@ -356,7 +390,7 @@ export class KPIEngine {
             peak:        this.peak,
             throughputA: throughputA,
             throughputB: baseT + n("throughputB", trendAmp) + spike(50),
-            heartRate:   (70 + L * 50 + n("heartRate", 4) + spike(80)) * P,
+            heartRate:   this._heartRate(L, P, spike),
             efficiency, load, latency, saturation, pressure, flowRate,
             bpSys, bpDia,
             bars,
