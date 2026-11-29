@@ -18,7 +18,7 @@ class TestShowLoadFailures(E2EBase):
         self.assertEqual(p.evaluate("__viz.status().showError"), err)
         # dashboard still alive
         self.wait(p, "__viz.fps.fps > 20", 6000)
-        self.assertEqual(p.evaluate("__viz.charts.length"), 5)   # trend, ECG, bars, brain, mouth
+        self.assertEqual(p.evaluate("__viz.charts.length"), 8)   # trend, ECG, bars, brain, bagai, towers, hr, bp
         self.assertTrue(p.evaluate("""() => ['trend', 'ecg', 'bars', 'brain'].every(n =>
             document.querySelector('#' + n + '-container canvas, #' + n + '-container svg'))"""))
         self.assertTrue(p.evaluate("""() => { const c = document.querySelector('#trend-container');
@@ -192,6 +192,44 @@ class TestErrorCapture(E2EBase):
         regia.wait_for_timeout(500)
         self.assertEqual(stage.evaluate("__viz.seq.cursor"), 1)        # goto 999 clamps to end
         self.assertEqual(self.pageerrors, [])
+
+
+
+class TestStageWatchdog(E2EBase):
+    def test_reloads_when_a_module_fails_to_load(self):
+        """A JS module dropped once (as a flaky dev server could do) must not leave
+        the stage dead: the inline watchdog reloads the page and it comes up."""
+        page = self.new_page()
+        dropped = []
+
+        def drop_once(route):
+            if not dropped:
+                dropped.append(route.request.url)
+                route.abort()
+            else:
+                route.continue_()
+
+        page.route("**/static/js/charts/towers.js", drop_once)
+        page.goto(self.base + "/")
+        page.wait_for_function("() => typeof window.__viz !== 'undefined'", timeout=15000)
+        page.evaluate("__viz.ready")
+        self.assertEqual(len(dropped), 1)
+        page.wait_for_timeout(4500)          # watchdog of the good load clears the counter
+        self.assertIsNone(page.evaluate("sessionStorage.getItem('vizReloadTries')"))
+
+    def test_gives_up_after_five_attempts(self):
+        page = self.new_page()
+        hits = []
+
+        def always_drop(route):
+            hits.append(1)
+            route.abort()
+
+        page.route("**/static/js/charts/towers.js", always_drop)
+        page.goto(self.base + "/")
+        page.wait_for_timeout(4000 * 6 + 3000)
+        self.assertEqual(len(hits), 6)      # first load + 5 reloads, then it stops
+        self.assertEqual(page.evaluate("typeof window.__viz"), "undefined")
 
 
 if __name__ == "__main__":

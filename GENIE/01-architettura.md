@@ -60,7 +60,8 @@ CSS Grid con 2 righe × 3 colonne:
 └──────────────┴──────────────┴──────────────┘
 ```
 
-- v0.99 (layout C): `grid-template-columns: 2fr 1fr`, 3 righe `1fr`; trend su righe 1–2 a sinistra, bocca audio in riga 3 a sinistra; a destra cervello / ECG / barre. `gap: 4px`, `padding: 4px`, bordi pannelli `#1e1e28`. Dettagli in [05-show.md §11](05-show.md).
+- v0.99b (layout 1C, attuale): `grid-template-columns: 1fr 1fr 1fr 1.25fr`, righe `1fr 0.42fr 0.95fr`; trend su righe 1–2 colonne 1–3; BAGAI voce riga 1 col 4; battito | pressione riga 2 col 4; riga 3: torri, cervello, barre, ECG (ECG sotto i vitali). Dettagli in [05-show.md §12](05-show.md).
+- (storico) v0.99 (layout C): `grid-template-columns: 2fr 1fr`, 3 righe `1fr`; trend su righe 1–2 a sinistra, bocca audio in riga 3 a sinistra; a destra cervello / ECG / barre. `gap: 4px`, `padding: 4px`, bordi pannelli `#1e1e28`. Dettagli in [05-show.md §11](05-show.md).
 - Sfondo `#000`, `overflow: hidden`.
 
 Layer sovrapposti (tutti `position: fixed`, `pointer-events: none`):
@@ -85,7 +86,9 @@ app.js
 ├── charts/ecg.js             ECGChart        (Canvas)
 ├── charts/bars.js            BarsChart       (ECharts)
 ├── charts/brain.js           BrainChart      (Canvas + sprite)
-├── charts/mouth.js           MouthChart      (Canvas + Web Audio, bassi/acuti)
+├── charts/bagai.js           BagaiChart      (Canvas + Web Audio: occhio HAL + 48 barrette bassi/acuti)
+├── charts/towers.js          TowersChart     (Canvas: Garisenda e Asinelli in scala reale, ballano solo in chaos)
+├── charts/vitals.js          HeartRateTile, PressureTile (DOM)
 ├── version.js                APP_NAME "B.A.G.A.I.", APP_VERSION "0.99"
 ├── charts/overlay.js         OverlayFX       (Canvas full-screen)
 ├── show/sequencer.js         Sequencer  → usa state.js, engine, audio, video, image

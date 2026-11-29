@@ -214,6 +214,7 @@ Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264),
 - `window.onerror` e `unhandledrejection` registrati nel log (ultimi 20).
 - Il loop di rendering è protetto da try/catch: un errore in un frame non ferma l'animazione.
 - File di show corrotto o assente: il palco resta funzionante e mostra `showError`.
+- **Watchdog di caricamento** (inline in `index.html`): se dopo 4 s i moduli del palco non sono partiti (`window.__viz` assente, es. un file JS perso dal server di sviluppo sotto carico) la pagina si ricarica da sola, al massimo 5 volte di fila (contatore in `sessionStorage`, azzerato a caricamento riuscito). Test: `test_09_robustness.TestStageWatchdog`.
 - **Palco e regia devono essere FINESTRE separate, mai schede della stessa finestra**: una scheda nascosta non riceve `requestAnimationFrame` e il palco si congelerebbe. `avvia-show.bat` apre due finestre e passa a Chrome `--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows`, così il palco non viene rallentato neanche se coperto da un'altra finestra.
 
 **Misure** (test E2E in Chrome headless, `test_10_perf` e `test_11_soak`):
@@ -241,12 +242,12 @@ CSS Grid 2 colonne (`2fr 1fr`) × 3 righe uguali:
 - Nome e versione: `B.A.G.A.I.` grande (≈ 28–36 px, ciano `#19e3ff`, letter-spacing ampio) + `v0.99` più piccolo in viola `#a259ff`, in basso a sinistra del box bocca. Costanti in `static/js/version.js` (`APP_NAME`, `APP_VERSION`), usate anche nel `<title>` del palco e nell'intestazione di regia/editor.
 - Palette: rosso `#ff4757` e blu `#3742fa` dominanti (linee trend); accenti futuristici viola `#a259ff` e ciano `#19e3ff` (bocca, nome); bordi pannelli `#1e1e28`.
 
-### 11.2 Bocca audio (`static/js/charts/mouth.js`, `MouthChart`)
+### 11.2 Bocca audio (`mouth.js`, rimossa in v0.99b: sostituita da BAGAI voce §12.2; restano la catena Web Audio e il flag `mouth`)
 - Canvas. Due linee orizzontali vicine al centro, piatte nel silenzio, come labbra astratte: **sopra** (viola `#a259ff`) la forma d'onda delle **basse** frequenze, **sotto** (ciano `#19e3ff`) quella delle **alte**. Inviluppo che va a zero ai bordi (angoli della bocca), glow leggero.
 - Web Audio: un solo `AudioContext` condiviso (quello già usato per lo sblocco audio in `app.js`). `MouthChart.input` (GainNode) → `BiquadFilter lowpass ~250 Hz` → `AnalyserNode` bassi; `input` → `highpass ~2 kHz` → `AnalyserNode` acuti. Auto-gain separato per ciascuna banda (gli acuti sono deboli). Ogni frame: `getFloatTimeDomainData` (fftSize 1024/2048), disegno decimato (~160 punti).
 - `AudioManager`: ogni voce crea `createMediaElementSource(el)` → `ctx.destination` (deve continuare a suonare normalmente); se la voce ha `mouth: true` collega anche → `mouth.input`. Al rilascio della voce `disconnect()` dei nodi. Se il contesto non esiste o fallisce → l'audio suona come prima senza bocca (mai bloccare l'audio per la bocca).
 - Soglie volutamente basse (gate RMS 0.00025/0.00015, auto-gain con floor 0.004/0.0015): anche tracce molto piane (≈ −45 dBFS, come l'mp3 d'esempio fatto di impulsi radi) muovono le labbra; il silenzio digitale resta piatto.
-- `audio_play.mouth` (bool, **default true**: assente = true; `audioDrivesMouth(ev)` in state.js). Il sequencer lo passa ad `AudioManager.play(..., {mouth})`. Editor: checkbox "anima la bocca" (spuntata di default).
+- `audio_play.mouth` (bool, **default true**: assente = true; `audioDrivesMouth(ev)` in state.js). Il sequencer lo passa ad `AudioManager.play(..., {mouth})`. Editor: checkbox "anima BAGAI (voce)" (spuntata di default; in v0.99 si chiamava "anima la bocca").
 - Test hook: `__viz.mouth` con `.levelLow`, `.levelHigh` (RMS 0..1 dell'ultimo frame) e `.active` (bool).
 
 ### 11.3 Trend più movimentato
