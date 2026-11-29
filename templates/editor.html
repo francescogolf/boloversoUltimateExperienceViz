@@ -10,7 +10,7 @@
 </head>
 <body class="editor">
     <div id="ed-top">
-        <h1>EDITOR SHOW</h1>
+        <h1>EDITOR SHOW <small id="app-ver" data-testid="app-ver" style="font-size:11px;font-weight:normal;color:#19e3ff;letter-spacing:2px;margin-left:8px"></small></h1>
         <input id="title" data-testid="title" type="text" placeholder="Titolo dello show" autocomplete="off">
         <span id="dirty" data-testid="dirty"></span>
         <button id="btn-save" data-testid="btn-save" disabled>Salva</button>
@@ -32,5 +32,6 @@
         <div id="ed-form" data-testid="ed-form"></div>
     </div>
     <script type="module" src="/static/js/editor.js"></script>
+    <script type="module">import { APP_NAME, APP_VERSION } from "/static/js/version.js"; document.getElementById("app-ver").textContent = APP_NAME + " v" + APP_VERSION;</script>
 </body>
 </html>

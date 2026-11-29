@@ -10,6 +10,7 @@
 </head>
 <body class="regia">
     <div id="statusbar">
+        <div class="stat"><span class="k" id="app-ver" data-testid="app-ver" style="color:#19e3ff;letter-spacing:2px"></span></div>
         <div class="stat"><span class="k">PALCO</span><span class="v bad" id="conn" data-testid="conn">non connesso</span></div>
         <div class="stat"><span class="k">FPS</span><span class="v" id="fps" data-testid="fps">--</span></div>
         <div class="stat"><span class="k">FPS MIN</span><span class="v" id="fps-min">--</span></div>
@@ -33,6 +34,25 @@
                 <h2>MEDIA</h2>
                 <div id="media-audio"></div>
                 <div id="media-video"></div>
+            </div>
+            <div class="card" id="bars-card" data-testid="bars-panel">
+                <h2>BARRE</h2>
+                <div id="bars-row">
+                    <div class="bar-cell" id="bar-cell-1"><button class="bar-btn" data-testid="bar-btn" data-bar="1">1</button><span class="held" data-testid="bar-held" data-bar="1">&mdash;</span></div>
+                    <div class="bar-cell" id="bar-cell-2"><button class="bar-btn" data-testid="bar-btn" data-bar="2">2</button><span class="held" data-testid="bar-held" data-bar="2">&mdash;</span></div>
+                    <div class="bar-cell" id="bar-cell-3"><button class="bar-btn" data-testid="bar-btn" data-bar="3">3</button><span class="held" data-testid="bar-held" data-bar="3">&mdash;</span></div>
+                    <div class="bar-cell" id="bar-cell-4"><button class="bar-btn" data-testid="bar-btn" data-bar="4">4</button><span class="held" data-testid="bar-held" data-bar="4">&mdash;</span></div>
+                    <div class="bar-cell" id="bar-cell-5"><button class="bar-btn" data-testid="bar-btn" data-bar="5">5</button><span class="held" data-testid="bar-held" data-bar="5">&mdash;</span></div>
+                    <div class="bar-cell" id="bar-cell-6"><button class="bar-btn" data-testid="bar-btn" data-bar="6">6</button><span class="held" data-testid="bar-held" data-bar="6">&mdash;</span></div>
+                    <div class="bar-cell" id="bar-cell-7"><button class="bar-btn" data-testid="bar-btn" data-bar="7">7</button><span class="held" data-testid="bar-held" data-bar="7">&mdash;</span></div>
+                </div>
+                <div id="bars-ctl">
+                    <input type="number" id="bar-value" data-testid="bar-value" min="0" max="100" step="1" value="80">
+                    <input type="range" id="bar-slider" data-testid="bar-slider" min="0" max="100" step="1" value="80">
+                    <button id="bar-set" data-testid="bar-set">Imposta</button>
+                    <button id="bar-release" data-testid="bar-release">Rilascia</button>
+                    <button id="bar-release-all" data-testid="bar-release-all">Rilascia tutte</button>
+                </div>
             </div>
             <div class="card">
                 <h2>ERRORI (ultimi 20)</h2>
@@ -64,5 +84,6 @@
     </div>
 
     <script type="module" src="/static/js/regia.js"></script>
+    <script type="module">import { APP_NAME, APP_VERSION } from "/static/js/version.js"; document.getElementById("app-ver").textContent = APP_NAME + " v" + APP_VERSION;</script>
 </body>
 </html>

@@ -12,7 +12,7 @@ def tid(name):
 
 
 ALL_TYPES = ["level", "power", "chaos", "audio_play", "audio_stop", "video_play", "video_stop",
-             "image_show", "image_hide"]
+             "image_show", "image_hide", "bar", "bar_release"]
 
 
 class TestEditor(E2EBase):
@@ -86,7 +86,7 @@ class TestEditor(E2EBase):
             self.add(ed, t)
         evs = self.events(ed)
         self.assertEqual([e["type"] for e in evs], ALL_TYPES)          # appended after the selection
-        self.assertEqual(len({e["id"] for e in evs}), 9)
+        self.assertEqual(len({e["id"] for e in evs}), len(ALL_TYPES))
         by = {e["type"]: e for e in evs}
         self.assertEqual(by["level"]["value"], 50)
         self.assertIs(by["power"]["on"], True)
@@ -98,7 +98,10 @@ class TestEditor(E2EBase):
         self.assertEqual(by["video_play"]["file"], self.first_media("video"))
         self.assertEqual(by["video_play"]["volume"], 1)
         self.assertEqual(by["image_show"]["file"], self.first_media("image"))
-        self.assertEqual(self.rows(ed).count(), 9)
+        self.assertEqual((by["bar"]["bar"], by["bar"]["value"]), (1, 80))
+        self.assertEqual(by["bar_release"]["bar"], 0)
+        self.assertNotIn("mouth", by["audio_play"])
+        self.assertEqual(self.rows(ed).count(), len(ALL_TYPES))
         self.assertEqual(ed.locator(tid("event-row")).locator(tid("row-error")).count(), 0)
         self.assertTrue(ed.evaluate("__editor.dirty"))
         self.assertIn("modifiche non salvate", ed.locator(tid("dirty")).inner_text())

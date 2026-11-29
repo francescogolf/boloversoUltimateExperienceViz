@@ -6,7 +6,9 @@
 //   data-testid: conn, fps, engine, render-paused, audio-warning, show-error,
 //     cue-list, cue-row (data-index; classes done/last/next/sel), now-card, next-card,
 //     media-panel, error-log, btn-prev, btn-next, btn-goto, btn-stop-media,
-//     btn-reload, btn-open-stage, link-editor, modal-ok, modal-cancel
+//     btn-reload, btn-open-stage, link-editor, modal-ok, modal-cancel,
+//     bars-panel, bar-btn (data-bar 1..7; class "sel" on the selected one), bar-held (data-bar;
+//     text = held value or "—"), bar-value, bar-slider, bar-set, bar-release, bar-release-all
 //   ids: cursor, show-title, fps-min, media-audio, media-video, modal
 //
 // DOM cost: status arrives every 250 ms, so every render step compares against a
@@ -167,6 +169,7 @@ function renderStatus(s) {
     if (s.showError) setText(se, "Errore show: " + s.showError);
 
     renderCursor(false);
+    renderBarHold(e.barHold);
     renderMedia(s);
     renderErrors(s.errors || []);
 
@@ -320,6 +323,34 @@ $("btn-goto").addEventListener("click", async () => {
     // Contract: goto(i) sets cursor = i, so the selected cue becomes the NEXT one to run.
     if (ok) send({ cmd: "goto", index: idx });
 });
+
+// ---------------------------------------------------------------- bars panel (live override)
+let barSel = 1;
+const barBtns = Array.from(document.querySelectorAll(".bar-btn"));
+const barHeld = Array.from(document.querySelectorAll(".held"));
+function selectBar(n) {
+    barSel = n;
+    barBtns.forEach((b) => setClass(b, "sel", Number(b.dataset.bar) === n));
+}
+function renderBarHold(arr) {
+    barHeld.forEach((h, i) => {
+        const v = Array.isArray(arr) ? arr[i] : null;
+        const held = typeof v === "number";
+        setText(h, held ? String(Math.round(v)) : "—");
+        setClass(h, "on", held);
+    });
+}
+function barValue() {
+    const v = Math.round(Number($("bar-value").value));
+    return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
+}
+barBtns.forEach((b) => b.addEventListener("click", () => selectBar(Number(b.dataset.bar))));
+$("bar-slider").addEventListener("input", () => { $("bar-value").value = $("bar-slider").value; });
+$("bar-value").addEventListener("input", () => { $("bar-slider").value = String(barValue()); });
+$("bar-set").addEventListener("click", () => send({ cmd: "bar", bar: barSel, value: barValue() }));
+$("bar-release").addEventListener("click", () => send({ cmd: "bar", bar: barSel, value: null }));
+$("bar-release-all").addEventListener("click", () => send({ cmd: "bar", bar: 0, value: null }));
+selectBar(1);
 
 // ---------------------------------------------------------------- keyboard
 document.addEventListener("keydown", (e) => {

@@ -5,7 +5,10 @@
 //   data-testid: title, dirty, btn-save, save-result, add-type, btn-add, btn-dup,
 //     btn-del, btn-up, btn-down, event-list, event-row (data-index; classes sel/bad),
 //     ed-form, f-value, f-value-range, f-on, f-file, f-mode, f-volume, f-loop,
-//     f-label, f-notes, btn-preview-audio, form-errors, row-error
+//     f-label, f-notes, btn-preview-audio, form-errors, row-error,
+//     f-bar (select: bar 1..7; for bar_release also "tutte" = 0), f-value / f-value-range
+//     (also used by "bar", 0..100), f-mouth (checkbox "anima la bocca" of audio_play:
+//     checked = field absent, unchecked writes mouth:false)
 //
 // Rendering strategy: the list is re-rendered on every edit (cheap, a few dozen rows);
 // the form is rebuilt only when the selection or the list structure changes, so typing
@@ -62,6 +65,8 @@ function defaultEvent(type) {
     if (type === "power" || type === "chaos") ev.on = true;
     if (type === "audio_play") { ev.mode = "overlay"; ev.volume = 1; ev.loop = false; }
     if (type === "video_play") ev.volume = 1;
+    if (type === "bar") { ev.bar = 1; ev.value = 80; }
+    if (type === "bar_release") ev.bar = 0;
     if (kind) ev.file = filesOf(kind)[0] || "";
     return ev;
 }
@@ -92,6 +97,8 @@ function describe(ev) {
         case "level": return m.label + " " + ev.value;
         case "power": case "chaos": return m.label + " " + (ev.on ? "ON" : "OFF");
         case "audio_play": return m.label + " " + (ev.file || "(nessun file)") + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") + (ev.loop ? ", loop" : "") + ")";
+        case "bar": return m.label + " " + ev.bar + " → " + ev.value;
+        case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : m.label + " " + ev.bar;
         case "video_play": case "image_show": return m.label + " " + (ev.file || "(nessun file)");
         default: return m.label;
     }
@@ -204,6 +211,18 @@ function renderForm() {
         form.appendChild(field("LIVELLO (1..100)", sliderPair(
             () => ev.value, (v) => edit((e) => { e.value = v; }), 1, 100, 1, "f-value", "f-value-range", (x) => Number(x))));
     }
+    if (ev.type === "bar" || ev.type === "bar_release") {
+        const sel = el("select"); tid(sel, "f-bar");
+        if (ev.type === "bar_release") sel.appendChild(new Option("tutte", "0"));
+        for (let n = 1; n <= 7; n++) sel.appendChild(new Option(String(n), String(n)));
+        sel.value = String(ev.bar);
+        sel.addEventListener("change", () => edit((e) => { e.bar = Number(sel.value); }));
+        form.appendChild(field("BARRA (1 = sinistra)", sel));
+    }
+    if (ev.type === "bar") {
+        form.appendChild(field("VALORE (0..100)", sliderPair(
+            () => ev.value, (v) => edit((e) => { e.value = v; }), 0, 100, 1, "f-value", "f-value-range", (x) => Number(x))));
+    }
     if (ev.type === "power" || ev.type === "chaos") form.appendChild(field("STATO", onOff(ev)));
     if (kind) form.appendChild(field("FILE (" + kind + ")", fileSelect(ev, kind)));
     if (ev.type === "audio_play") {
@@ -225,6 +244,11 @@ function renderForm() {
         cb.addEventListener("change", () => edit((e) => { e.loop = cb.checked; }));
         lab.appendChild(cb); lab.appendChild(document.createTextNode(" Loop"));
         form.appendChild(field("RIPETIZIONE", lab));
+        const mlab = el("label", "inline");
+        const mcb = el("input"); mcb.type = "checkbox"; mcb.checked = ev.mouth !== false; tid(mcb, "f-mouth");
+        mcb.addEventListener("change", () => edit((e) => { if (mcb.checked) delete e.mouth; else e.mouth = false; }));
+        mlab.appendChild(mcb); mlab.appendChild(document.createTextNode(" anima la bocca"));
+        form.appendChild(field("BOCCA", mlab));
     }
     if (kind === "audio" || kind === "image") {
         const box = el("div", "field preview"); box.id = "preview-box";
