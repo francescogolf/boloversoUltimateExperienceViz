@@ -9,7 +9,7 @@ EXT = {
 
 # Event type -> media kind (None when the event carries no file).
 EVENT_KINDS = {
-    "level": None, "power": None, "chaos": None,
+    "level": None, "power": None, "chaos": None, "amazonia": None, "disconnect": None,
     "audio_play": "audio", "audio_stop": None,
     "video_play": "video", "video_stop": None,
     "image_show": "image", "image_hide": None,
@@ -56,7 +56,7 @@ def validate_event(ev):
         v = ev.get("value")
         if not _is_int(v) or v < 1 or v > 100:
             errs.append("value deve essere un intero 1..100")
-    if t in ("power", "chaos") and not isinstance(ev.get("on"), bool):
+    if t in ("power", "chaos", "amazonia") and not isinstance(ev.get("on"), bool):
         errs.append("on deve essere true/false")
     if kind:
         f = ev.get("file")
@@ -73,6 +73,8 @@ def validate_event(ev):
             errs.append("loop deve essere true/false")
         if "mouth" in ev and not isinstance(ev["mouth"], bool):
             errs.append("mouth deve essere true/false")
+    if t == "video_play" and "muted" in ev and not isinstance(ev["muted"], bool):
+        errs.append("muted deve essere true/false")
     if t == "bar":
         b, v = ev.get("bar"), ev.get("value")
         if not _is_int(b) or not (1 <= b <= BAR_COUNT):

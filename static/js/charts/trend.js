@@ -15,6 +15,10 @@ const KPI_COUNT_MS  = 400;
 const KPI_JITTER    = 2;
 const KPI_JUMP      = 8;
 
+// Amazzonia line colours (v0.99d): two shades of green
+const AMAZON_A = "#5dff7a";   // light green (was red)
+const AMAZON_B = "#0fa968";   // deep green  (was blue)
+
 export class TrendChart {
     constructor(container) {
         this.maxPoints = 240;
@@ -167,6 +171,8 @@ export class TrendChart {
             this.dataB.shift();
         }
         var chaosOn = (kpis.chaos || 0) > 0.5;
+        var am = Math.max(0, Math.min(1, kpis.amazon || 0));
+        this.amazon = am;                                   // test hook
         var sA = { data: this.dataA };
         var sB = { data: this.dataB };
         if (chaosOn) {
@@ -178,9 +184,19 @@ export class TrendChart {
             sA.areaStyle = { color: "transparent" };
             sB.lineStyle = { color: cB, shadowColor: cB };
             sB.areaStyle = { color: "transparent" };
+        } else if (am > 0.001) {
+            // Amazzonia: red -> light green, blue -> deep green (smooth blend)
+            var gA = TrendChart._mix("#ff4757", AMAZON_A, am);
+            var gB = TrendChart._mix("#3742fa", AMAZON_B, am);
+            sA.lineStyle = { color: gA, shadowColor: TrendChart._rgba(gA, 0.4) };
+            sB.lineStyle = { color: gB, shadowColor: TrendChart._rgba(gB, 0.4) };
+            sA.areaStyle = { color: "transparent" };
+            sB.areaStyle = { color: "transparent" };
+            this.lineColors = [gA, gB];
         } else {
             sA.lineStyle = { color: "#ff4757", shadowColor: "rgba(255,71,87,0.4)" };
             sB.lineStyle = { color: "#3742fa", shadowColor: "rgba(55,66,250,0.4)" };
+            this.lineColors = ["#ff4757", "#3742fa"];
         }
         var avg = this._kpi((kpis.throughputA + kpis.throughputB) / 2, kpis.power ?? 1);
         var off = (kpis.power ?? 1) < 0.5;

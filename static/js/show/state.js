@@ -17,6 +17,8 @@ export const EVENT_TYPES = {
     level:      { label: "LIVELLO",          kind: null },
     power:      { label: "POWER",            kind: null },
     chaos:      { label: "CHAOS",            kind: null },
+    amazonia:   { label: "AMAZZONIA",        kind: null },
+    disconnect: { label: "DISCONNECTED",     kind: null },
     audio_play: { label: "AUDIO ▶",     kind: "audio" },
     audio_stop: { label: "AUDIO ■",     kind: null },
     video_play: { label: "VIDEO ▶",     kind: "video" },
@@ -35,6 +37,7 @@ export const DEFAULT_STATE = Object.freeze({
     level: 50,       // 1..100 (engine targetLevel = level / 100)
     power: true,
     chaos: false,
+    amazonia: false, // green calm mode (excludes chaos)
     image: null,     // file name of the image currently covering the stage
     // per-bar hold level (0..100) or null = bar free. Index 0 = bar 1.
     bars: Object.freeze([null, null, null, null, null, null, null]),
@@ -45,7 +48,8 @@ export const DEFAULT_STATE = Object.freeze({
 export const RESET_LEVEL = 30;
 
 // Events that remove a visible image (audio events and video_stop do not).
-const CLEARS_IMAGE = new Set(["level", "power", "chaos", "video_play", "image_hide", "bar", "bar_release"]);
+const CLEARS_IMAGE = new Set(["level", "power", "chaos", "amazonia", "disconnect",
+    "video_play", "image_hide", "bar", "bar_release"]);
 
 export function kindOf(file) {
     if (typeof file !== "string") return null;
@@ -76,10 +80,21 @@ export function applyEvent(state, ev) {
         case "chaos":
             if (ev.on === true) {
                 s.chaos = true;
+                s.amazonia = false;            // the two modes exclude each other
             } else if (ev.on === false) {
                 if (state.chaos) s.level = RESET_LEVEL;
                 s.chaos = false;
             }
+            break;
+        case "amazonia":
+            // level is kept (selectable as in the normal mode)
+            if (ev.on === true) { s.amazonia = true; s.chaos = false; }
+            else if (ev.on === false) s.amazonia = false;
+            break;
+        case "disconnect":
+            // stage in DISCONNECTED mode (= power off); image removed (CLEARS_IMAGE),
+            // video stopped by the sequencer
+            s.power = false;
             break;
         case "image_show":
             if (typeof ev.file === "string" && ev.file) s.image = ev.file;
@@ -146,13 +161,14 @@ export function describeEvent(ev) {
     switch (ev.type) {
         case "level": return t + " " + ev.value;
         case "power":
-        case "chaos": return t + " " + (ev.on ? "ON" : "OFF");
+        case "chaos":
+        case "amazonia": return t + " " + (ev.on ? "ON" : "OFF");
         case "audio_play":
             return t + " " + ev.file + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") +
                 (ev.loop ? ", loop" : "") + (ev.mouth === false ? ", senza bocca" : "") + ")";
         case "bar": return t + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : t + " " + ev.bar;
-        case "video_play":
+        case "video_play": return t + " " + ev.file + (ev.muted ? " (muto)" : "");
         case "image_show": return t + " " + ev.file;
         default: return t;
     }
@@ -173,7 +189,7 @@ export function validateEvent(ev) {
         if (!Number.isInteger(ev.value) || ev.value < 1 || ev.value > 100)
             errs.push("value deve essere un intero 1..100");
     }
-    if (ev.type === "power" || ev.type === "chaos") {
+    if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia") {
         if (typeof ev.on !== "boolean") errs.push("on deve essere true/false");
     }
     if (meta.kind) {
@@ -187,6 +203,8 @@ export function validateEvent(ev) {
         if (ev.loop !== undefined && typeof ev.loop !== "boolean") errs.push("loop deve essere true/false");
         if (ev.mouth !== undefined && typeof ev.mouth !== "boolean") errs.push("mouth deve essere true/false");
     }
+    if (ev.type === "video_play" && ev.muted !== undefined && typeof ev.muted !== "boolean")
+        errs.push("muted deve essere true/false");
     if (ev.type === "bar") {
         if (!isBarIndex(ev.bar)) errs.push("bar deve essere un intero 1..7");
         if (!Number.isInteger(ev.value) || ev.value < 0 || ev.value > 100)

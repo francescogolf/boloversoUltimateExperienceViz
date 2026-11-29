@@ -14,7 +14,7 @@ class TestStageV099c(E2EBase):
         p = self.open_stage([])
         titles = p.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.box-title')]
             .map(t => [t.parentElement.id, t.textContent]))""")
-        self.assertEqual(titles, {"towers-container": "PENDENZA TORRI", "brain-container": "BRAIN ACTIVITY",
+        self.assertEqual(titles, {"towers-container": "TOWERS SLOPE", "brain-container": "BRAIN ACTIVITY",
                                   "bars-container": "KEY PERFORMANCE INDICATORS", "ecg-container": "ECG"})
         for cid in titles:          # visible, on top of the chart
             self.assertTrue(p.locator("#%s .box-title" % cid).is_visible(), cid)

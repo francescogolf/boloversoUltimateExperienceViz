@@ -8,6 +8,8 @@ const IMG_SRC = "/static/img/brain.jpg";
 const MASK_W  = 200;          // mask resolution (width); height keeps aspect
 const MAX_DOTS = 260;
 const COLORS = ["#ffffff", "#ff4757", "#4d6bff"];
+// Amazzonia (v0.99d): light green, dark green, aqua green
+export const AMAZON_COLORS = ["#9dffb0", "#12863f", "#1de9b6"];
 // chaos mode only: emoji popping up on the brain alongside the circles
 const CHAOS_EMOJI = ["🐴", "🐱", "🐬", "💃", "🕺"];
 const EMOJI_SHARE = 0.3;      // fraction of chaos spawns that are emoji
@@ -149,7 +151,7 @@ export class BrainChart {
         return pts;
     }
 
-    _spawn(L, chaosOn) {
+    _spawn(L, chaosOn, amazonOn) {
         if (!this.points || !this.points.length || this.dots.length >= MAX_DOTS) return;
         const p = this.points[Math.floor(Math.random() * this.points.length)];
         // jitter inside the mask cell
@@ -170,6 +172,7 @@ export class BrainChart {
         }
         const col = chaosOn
             ? "hsl(" + Math.floor(Math.random() * CHAOS_HUES) * (360 / CHAOS_HUES) + ",90%,60%)"
+            : amazonOn ? AMAZON_COLORS[Math.floor(Math.random() * AMAZON_COLORS.length)]
             : COLORS[Math.floor(Math.random() * COLORS.length)];
         this.dots.push({
             u: u, v: v,
@@ -189,6 +192,7 @@ export class BrainChart {
         const L = Math.max(0, Math.min(1, kpis.level ?? 0.5));
         const P = kpis.power ?? 1;
         const chaosOn = (kpis.chaos || 0) > 0.5;
+        const amazonOn = !chaosOn && (kpis.amazon || 0) > 0.5;
 
         // spawn rate grows ~quadratically with level: ~0.7/s at 0 → ~17/s at 1
         let rate = (RATE_BASE + RATE_LEVEL * L * L) * P;
@@ -198,7 +202,7 @@ export class BrainChart {
         this.spawnAcc += rate * dt;
         while (this.spawnAcc >= 1) {
             this.spawnAcc -= 1;
-            this._spawn(L, chaosOn);
+            this._spawn(L, chaosOn, amazonOn);
         }
 
         const ctx = this.ctx;

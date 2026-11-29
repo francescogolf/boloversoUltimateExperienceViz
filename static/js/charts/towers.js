@@ -13,6 +13,14 @@ const GROUND = "#2a3a72";
 const LABEL = "#8fa3d6";
 const TITLE_SPACE = 26;    // px kept free at the top for the box title (HTML overlay)
 const CHAOS_RATE = 1.6;    // 1/s, rampa di ingresso/uscita
+// Amazzonia (v0.99d): towers stay still, they only turn green
+const G_GREEN = "#5dff7a", A_GREEN = "#0fa968";
+
+function mixHex(a, b, t) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
+    return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
 
 export class TowersChart {
     constructor(container) {
@@ -27,6 +35,8 @@ export class TowersChart {
         this.chaosAmt = 0;
         this.xG = 0; this.xA = 0;
         this._power = -1;
+        this._amz = -1;
+        this.colG = G_COL; this.colA = A_COL;     // test hooks: current colours
         this._dirty = true;
         this._last = 0;
         this._setup();
@@ -115,14 +125,19 @@ export class TowersChart {
         }
         this.chaosAmt = a;
         const pq = Math.round(P * 50);       // power quantised: redraw only on visible change
-        if (a === 0 && !this._dirty && pq === this._power) {
+        const am = Math.max(0, Math.min(1, (kpis && kpis.amazon) || 0));
+        const aq = Math.round(am * 50);      // Amazzonia quantised, same idea
+        if (a === 0 && !this._dirty && pq === this._power && aq === this._amz) {
             if (this.angleG !== G_ANGLE) this._dirty = true; else return;
         }
         this._power = pq;
+        this._amz = aq;
         this._dirty = false;
 
         const t = now / 1000;
-        let aG = G_ANGLE, aA = A_ANGLE, sG = 1, sA = 1, dxG = 0, dxA = 0, colG = G_COL, colA = A_COL;
+        let aG = G_ANGLE, aA = A_ANGLE, sG = 1, sA = 1, dxG = 0, dxA = 0;
+        let colG = aq ? mixHex(G_COL, G_GREEN, aq / 50) : G_COL;
+        let colA = aq ? mixHex(A_COL, A_GREEN, aq / 50) : A_COL;
         if (a > 0) {
             aG = G_ANGLE + a * (9 * Math.sin(t * 2.3) + 5 * Math.sin(t * 5.1 + 1));
             aA = A_ANGLE + a * (8 * Math.sin(t * 1.9 + 2) + 4 * Math.sin(t * 4.3));
@@ -134,6 +149,7 @@ export class TowersChart {
             colG = "hsl(" + ((G_HUE + a * rot) % 360) + "," + (70 + 25 * a) + "%,58%)";
             colA = "hsl(" + ((A_HUE + a * (rot + 120)) % 360) + "," + (70 + 25 * a) + "%,60%)";
         }
+        this.colG = colG; this.colA = colA;
         this.angleG = aG; this.angleA = aA; this.scaleG = sG; this.scaleA = sA;
         this.xG = this.baseX_G + dxG; this.xA = this.baseX_A + dxA;
 

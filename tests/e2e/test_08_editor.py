@@ -12,7 +12,7 @@ def tid(name):
 
 
 ALL_TYPES = ["level", "power", "chaos", "audio_play", "audio_stop", "video_play", "video_stop",
-             "image_show", "image_hide", "bar", "bar_release"]
+             "image_show", "image_hide", "bar", "bar_release", "amazonia", "disconnect"]
 
 
 class TestEditor(E2EBase):
@@ -91,6 +91,9 @@ class TestEditor(E2EBase):
         self.assertEqual(by["level"]["value"], 50)
         self.assertIs(by["power"]["on"], True)
         self.assertIs(by["chaos"]["on"], True)
+        self.assertIs(by["amazonia"]["on"], True)
+        self.assertEqual(set(by["disconnect"]), {"id", "type"})
+        self.assertNotIn("muted", by["video_play"])
         self.assertEqual(by["audio_play"]["file"], self.first_media("audio"))
         self.assertEqual(by["audio_play"]["mode"], "overlay")
         self.assertEqual(by["audio_play"]["volume"], 1)

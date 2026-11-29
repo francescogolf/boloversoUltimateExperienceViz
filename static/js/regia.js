@@ -167,7 +167,7 @@ function renderStatus(s) {
     setText($("show-title"), s.title || "(senza titolo)");
     const e = s.engine || {};
     setText($("engine"), "L " + Math.round((e.level || 0) * 100) + "  P " + (e.power > 0.5 ? "ON" : "OFF") +
-        "  C " + (e.chaos > 0.5 ? "ON" : "OFF"));
+        "  C " + (e.chaos > 0.5 ? "ON" : "OFF") + "  A " + (e.amazon > 0.5 ? "ON" : "OFF"));
     setHidden($("audio-warning"), s.audioUnlocked !== false);
     setHidden($("render-paused"), !s.renderPaused);
     setHidden($("render-ok"), !!s.renderPaused);
@@ -227,7 +227,7 @@ function renderMedia(s) {
 
     const v = s.video;
     const vBox = $("media-video");
-    const vKey = v ? v.cueId + ":" + v.file + ":" + !!v.muted : "";
+    const vKey = v ? v.cueId + ":" + v.file + ":" + !!v.muted + ":" + !!v.silent : "";
     if (cache.vKey !== vKey) {
         cache.vKey = vKey;
         vBox.textContent = "";
@@ -235,7 +235,7 @@ function renderMedia(s) {
         else {
             const line = el("div", "media-line");
             line.appendChild(el("span", v.muted ? "blocked" : "", "VIDEO " + v.file +
-                (v.muted ? " — SENZA AUDIO: clicca sul palco" : "") + " "));
+                (v.muted ? " — SENZA AUDIO: clicca sul palco" : "") + (v.silent ? " (muto)" : "") + " "));
             line.appendChild(el("span", "tm"));
             const bar = el("div", "bar"); bar.appendChild(el("i"));
             line.appendChild(bar);
@@ -368,7 +368,7 @@ document.addEventListener("keydown", (e) => {
     else if (e.key === "ArrowLeft") { e.preventDefault(); send("prev"); }
     else {
         const k = e.key.toLowerCase();
-        if (["w", "s", "p", "l"].includes(k)) send({ cmd: "key", key: k });
+        if (["w", "s", "p", "l", "a"].includes(k)) send({ cmd: "key", key: k });
     }
 });
 

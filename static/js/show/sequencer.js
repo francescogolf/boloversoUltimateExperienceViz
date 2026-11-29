@@ -80,8 +80,10 @@ export class Sequencer {
             // only changed fields + the event's primary field
             var t = ev && ev.type;
             if (newS.level !== prevS.level || t === "level") e.setLevel(newS.level / 100);
-            if (newS.power !== prevS.power || t === "power") e.setPower(newS.power);
+            if (newS.power !== prevS.power || t === "power" || t === "disconnect") e.setPower(newS.power);
             if (newS.chaos !== prevS.chaos || t === "chaos") e.setChaos(newS.chaos);
+            if ((newS.amazonia !== prevS.amazonia || t === "amazonia") && typeof e.setAmazon === "function")
+                e.setAmazon(newS.amazonia);
             if (typeof e.setBarHold === "function") {
                 for (var i = 0; i < newS.bars.length; i++) {
                     var isEvBar = (t === "bar" && ev.bar === i + 1) ||
@@ -151,6 +153,7 @@ export class Sequencer {
             this.engine.setLevel(s.level / 100);
             this.engine.setPower(s.power);
             this.engine.setChaos(s.chaos);
+            if (typeof this.engine.setAmazon === "function") this.engine.setAmazon(!!s.amazonia);
             if (typeof this.engine.setBarHold === "function") {
                 for (var i = 0; i < s.bars.length; i++) this.engine.setBarHold(i, s.bars[i]);
             }
@@ -190,8 +193,11 @@ export class Sequencer {
                 case "video_play":
                     if (!this._okFile(ev)) return;
                     this._videoCue = ev.id;
-                    this.video.play(ev.id, mediaUrl(ev.file), ev.file, ev.volume === undefined ? 1 : ev.volume);
+                    // muted: the video's own sound is off, audio already playing continues
+                    this.video.play(ev.id, mediaUrl(ev.file), ev.file, ev.volume === undefined ? 1 : ev.volume,
+                                    { muted: ev.muted === true });
                     break;
+                case "disconnect":
                 case "video_stop":
                     this.video.stop();
                     this._videoCue = null;

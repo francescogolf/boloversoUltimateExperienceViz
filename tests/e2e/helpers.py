@@ -113,11 +113,19 @@ def image_show(file="esempio-png.png", id=None, **kw):
     return dict(id=id or _id("is"), type="image_show", file=file, **kw)
 
 
+def amazonia(on, id=None, **kw):
+    return dict(id=id or _id("am"), type="amazonia", on=on, **kw)
+
+
+def disconnect(id=None, **kw):
+    return dict(id=id or _id("dc"), type="disconnect", **kw)
+
+
 def image_hide(id=None, **kw):
     return dict(id=id or _id("ih"), type="image_hide", **kw)
 
 
-DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "image": None, "bars": [None] * 7}
+DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "amazonia": False, "image": None, "bars": [None] * 7}
 
 
 def ref_state(events, cursor):
@@ -126,7 +134,7 @@ def ref_state(events, cursor):
     for ev in events[:cursor]:
         t = ev["type"]
         prev = dict(s)
-        if t in ("level", "power", "chaos", "video_play", "image_hide", "bar", "bar_release"):
+        if t in ("level", "power", "chaos", "amazonia", "disconnect", "video_play", "image_hide", "bar", "bar_release"):
             s["image"] = None
         if t == "level":
             s["level"] = ev["value"]
@@ -140,10 +148,17 @@ def ref_state(events, cursor):
         elif t == "chaos":
             if ev["on"]:
                 s["chaos"] = True
+                s["amazonia"] = False
             else:
                 if prev["chaos"]:
                     s["level"] = 30
                 s["chaos"] = False
+        elif t == "amazonia":
+            s["amazonia"] = ev["on"]
+            if ev["on"]:
+                s["chaos"] = False
+        elif t == "disconnect":
+            s["power"] = False
         elif t == "image_show":
             s["image"] = ev["file"]
         elif t == "bar":

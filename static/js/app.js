@@ -119,8 +119,10 @@ function buildStatus() {
         cursor: seq.cursor,
         total: seq.events.length,
         title: seq.title || "",
-        state: { level: seq.state.level, power: seq.state.power, chaos: seq.state.chaos, image: seq.state.image },
-        engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos), peak: r2(engine.peak),
+        state: { level: seq.state.level, power: seq.state.power, chaos: seq.state.chaos,
+                 amazonia: seq.state.amazonia, image: seq.state.image },
+        engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos),
+                  amazon: r2(engine.amazon), peak: r2(engine.peak),
                   barHold: engine.barHold ? engine.barHold.slice() : null },
         audio: audio.status(),
         video: video.status(),
@@ -165,6 +167,7 @@ function manualKey(k) {
     else if (k === "s") engine.nudge(-1);
     else if (k === "p") engine.togglePower();
     else if (k === "l") engine.toggleChaos();
+    else if (k === "a") engine.toggleAmazon();
 }
 
 function toggleFullscreen() {
@@ -275,11 +278,13 @@ function frame(ts) {
                 // level-independent jitter, MIRRORED on the two lines (one goes up,
                 // the other down) so their mean stays exactly the level (§12.5);
                 // engine keeps |d| <= 5.5, so |d + jit| <= 8.
-                var jit = (Math.random() - 0.5) * kpis.power * 5;
+                // Amazzonia: no random jitter (smoother lines)
+                var jit = (Math.random() - 0.5) * kpis.power * 5 * (1 - (kpis.amazon || 0));
                 charts[0].update({
                     throughputA: t.throughputA + jit,
                     throughputB: t.throughputB - jit,
                     chaos: kpis.chaos,
+                    amazon: kpis.amazon,
                     power: kpis.power,
                     peak:  kpis.peak,
                 });
