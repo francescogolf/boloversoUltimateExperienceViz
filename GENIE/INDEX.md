@@ -2,11 +2,38 @@
 
 ## Panoramica
 
-App Flask/Gunicorn che mostra un cruscotto con 4 visualizzazioni animate che simulano dati provenienti da sensori reali. Sfondo nero, nessun testo. I grafici sono alimentati da un motore KPI condiviso e rispondono ai tasti W/S per alzare/abbassare i livelli.
+Cruscotto animato (4 visualizzazioni) che simula dati di sensori reali, con un **framework di show a cue** per lo spettacolo teatrale: una sequenza di eventi (livello, power, chaos, audio, video, immagini) eseguita con le frecce da una regia separata. Sfondo nero. I grafici sono alimentati da un motore KPI condiviso.
 
-**Stato**: v1.6 — KPI del trend spostato in basso al centro e ingrandito (48px). v1.5 — oscillazioni casuali ogni 6–15 s su trend e barre (ECG e cervello esclusi), linee trend 4px. v1.4 — emoji (cavallo, gatto, delfino, ballerini) sul cervello in chaos mode. v1.3 — pannello "cervello" in basso al centro (cerchi di attività bianchi/rossi/blu, più numerosi e rapidi al crescere del livello). v1.2 — transizioni W/S morbide (molla smorzata per-frame), effetto "100" (KPI pulsante, barre blu→rosso, cuoricini sull'ECG). v1.1: chaos mode (L), heartRate 70-120 BPM, barre con valori numerici e unità 10⁻³ mg/lt, overlay effetti (confetti/laser/glitch).
+**Stato**: v2.0 — framework di show: palco `/`, regia `/regia` (solo dark), editor `/editor`, show in `show.json`, media in `media/`, funzionamento offline (`python app.py` o `avvia-show.bat`). ECharts ora locale (nessuna CDN).
+Storico: v1.6 KPI trend in basso al centro · v1.5 oscillazioni casuali · v1.4 emoji in chaos · v1.3 pannello cervello · v1.2 molla W/S ed effetto "100" · v1.1 chaos, heartRate, overlay.
 
-> L'app è deployata come Databricks App **`test`** (https://test-2304290242148007.7.azure.databricksapps.com).
+> L'app è deployata come Databricks App **`test`** (https://test-2304290242148007.7.azure.databricksapps.com). Il deploy serve solo la dashboard: `media/` è gitignored e **non** viene deployato. Lo show è pensato per girare **in locale, offline**.
+
+## Avvio in locale
+
+| Modo | Comando | Note |
+|------|---------|------|
+| Python | `python app.py` | server su `http://127.0.0.1:8000` (env `HOST`, `PORT`) |
+| Windows | `avvia-show.bat` | avvia il server (finestra minimizzata `viz-server`), attende che risponda, apre Chrome con autoplay senza click: finestra **PALCO** (`--app`, da portare sul proiettore) e finestra **REGIA** |
+
+URL:
+- Palco: `http://127.0.0.1:8000/`
+- Regia: `http://127.0.0.1:8000/regia`
+- Editor: `http://127.0.0.1:8000/editor`
+
+Tasti (palco e regia):
+
+| Tasto | Azione |
+|-------|--------|
+| ← / → | cue indietro (undo) / avanti (esegue il cue successivo) |
+| W / S | livello su / giù (manuale) |
+| P | power on/off (manuale) |
+| L | chaos on/off (manuale) |
+| F | fullscreen (solo palco) |
+
+Auto-ripetizione dei tasti (`e.repeat`) ignorata.
+
+Requisiti: Python 3 con `flask` (`requirements.txt`), Chrome installato in `%ProgramFiles%\Google\Chrome` per il .bat.
 
 ## Deploy
 
@@ -20,39 +47,110 @@ databricks apps deploy test --source-code-path /Workspace/Users/francesco.golfie
 
 ```
 viz/
-├── app.py                       # Flask server (solo routing)
+├── app.py                       # Flask: routing, API show/media, salvataggio atomico
+├── show_model.py                # Validazione Python dello show (copia di state.js)
+├── show.json                    # Lo show (cue) — creato/modificato da /editor
+├── show.json.bak                # Versione precedente (creata al salvataggio, gitignored)
+├── avvia-show.bat               # Avvio spettacolo su Windows (server + Chrome palco/regia)
 ├── app.yaml                     # Databricks App config (gunicorn)
 ├── requirements.txt             # flask, gunicorn
+├── .gitignore                   # media/*, *.bak, *.tmp, __pycache__, test-results, tests/.artifacts
+├── media/                       # Audio/video/immagini dello show (gitignored, solo .gitkeep in repo)
+│   ├── .gitkeep
+│   └── esempio-*.{mkv,mp3,png,wav}   # file di esempio
 ├── GENIE/
 │   ├── INDEX.md                 # ← questo file
-│   ├── 01-architettura.md       # Stack, file tree, dipendenze
+│   ├── 01-architettura.md       # Stack, routes, layout, moduli
 │   ├── 02-engine-kpi.md         # Motore KPI condiviso, metriche, rumore
-│   ├── 03-charts.md             # I 4 grafici: trend, ECG, brain, bars
-│   └── 04-interazione.md        # Tastiera, loop rendering, resize
+│   ├── 03-charts.md             # I 4 grafici + overlay ed effetto "100"
+│   ├── 04-interazione.md        # Tastiera, loop rendering, resize, performance
+│   └── 05-show.md               # CONTRATTO show: cue, API, palco, regia, editor, test
 ├── templates/
-│   └── index.html               # SPA — layout CSS Grid, carica ECharts CDN + ES modules
-└── static/
-    ├── img/
-    │   └── brain.jpg            # Immagine cervello (800×573, sfondo nero)
-    └── js/
-        ├── app.js               # Orchestratore: init, keyboard, rAF loop
-        ├── engine.js             # KPIEngine — easing per-frame (step), snapshot ogni 500ms (tick), trend continuo
-        └── charts/
-            ├── trend.js          # Linea scorrevole (ECharts) — throughput
-            ├── ecg.js            # Sweep ECG (Canvas) — heartRate
-            ├── bars.js           # Barre colorate (ECharts) — multi-KPI
-            ├── brain.js          # Cervello + cerchi di attività (Canvas) — level
-            └── overlay.js        # Effetti chaos (Canvas full-screen)
+│   ├── index.html               # Palco (dashboard + layer video/immagine)
+│   ├── regia.html               # Regia operatore (dark, #000)
+│   └── editor.html              # Editor show.json
+├── static/
+│   ├── css/
+│   │   └── console.css          # Stile regia ed editor
+│   ├── img/
+│   │   └── brain.jpg            # Immagine cervello (800×573, sfondo nero)
+│   ├── vendor/
+│   │   └── echarts.min.js       # ECharts 5 locale (niente CDN)
+│   └── js/
+│       ├── app.js              # Orchestratore palco: init, tastiera, status, loop rAF
+│       ├── engine.js           # KPIEngine — easing per frame, tick 500 ms, trend 50 ms
+│       ├── regia.js            # Logica regia (BroadcastChannel, lista cue, modal)
+│       ├── editor.js           # Logica editor (lista eventi, form, salva)
+│       ├── charts/
+│       │   ├── trend.js        # Linee scorrevoli (ECharts) — throughput A/B
+│       │   ├── ecg.js          # Sweep ECG (Canvas) — heartRate
+│       │   ├── bars.js         # Barre colorate (ECharts) — 7 KPI
+│       │   ├── brain.js        # Cervello + cerchi/emoji (Canvas, sprite) — level
+│       │   └── overlay.js      # Effetti chaos (Canvas full-screen)
+│       └── show/
+│           ├── state.js        # Modello puro dello show (applyEvent, computeState, validazione)
+│           ├── sequencer.js    # Cursore cue, next/prev/goto/reload, media, preload immagini
+│           ├── audio.js        # AudioManager — voci audio (max 8)
+│           ├── video.js        # VideoPlayer — finto player full-screen
+│           ├── image.js        # ImageLayer — immagine a schermo intero, cache LRU
+│           ├── link.js         # Canale BroadcastChannel "viz-show"
+│           └── fps.js          # FpsMeter — FPS medio 1 s e minimo
+├── tests/
+│   ├── test_api.py             # API Flask (unittest)
+│   ├── unit/
+│   │   ├── state.test.mjs      # state.js (node:test)
+│   │   └── sequencer.test.mjs  # sequencer.js (node:test)
+│   └── e2e/
+│       ├── helpers.py          # Avvio server di test, fixture, Playwright
+│       └── test_01_*.py … test_11_*.py  # 11 moduli E2E (vedi 05-show.md §9)
 ```
 
 ## Documentazione di dettaglio
 
 | File | Contenuto |
 |------|-----------|
-| [01-architettura.md](01-architettura.md) | Stack tecnologico, struttura Flask, dipendenze, layout HTML/CSS |
-| [02-engine-kpi.md](02-engine-kpi.md) | Motore KPI: metriche, algoritmo rumore, relazioni tra grafici |
-| [03-charts.md](03-charts.md) | Specifiche dei 4 grafici: trend, ECG, brain, bars — parametri e tecnologie |
-| [04-interazione.md](04-interazione.md) | Tastiera W/S, loop di rendering, timing, resize, estensibilità |
+| [01-architettura.md](01-architettura.md) | Stack, routes/API, server, layout a layer, moduli |
+| [02-engine-kpi.md](02-engine-kpi.md) | Motore KPI: metriche, rumore, wobble, peak |
+| [03-charts.md](03-charts.md) | Specifiche dei 4 grafici + overlay, effetto "100" |
+| [04-interazione.md](04-interazione.md) | Tastiera, loop di rendering, resize, performance |
+| [05-show.md](05-show.md) | Contratto dello show: cue, API, palco, regia, editor, robustezza, test |
+
+## Test
+
+```bash
+node --test "tests/unit/*.test.mjs"          # unit (state.js, sequencer.js)
+python -m unittest tests.test_api            # API Flask
+python -m unittest discover -s tests/e2e -t . -v   # E2E: Playwright + Chrome installato
+```
+
+> Su Windows `node --test tests/unit` non funziona: usare la forma con glob tra virgolette.
+> Gli E2E avviano un server su porta libera con show e media temporanei.
+
+## Workflow Git (regole vincolanti)
+
+Repo: `origin` → https://github.com/francescogolf/boloversoUltimateExperienceViz — branch principale `main`.
+
+**Quando committare**
+- **Se tutti i test passano** (unit + API + E2E, vedi §Test), si committa senza chiedere conferma.
+- Se anche un solo test fallisce, **non** si committa su `main`: prima si sistema o, se il lavoro va salvato comunque, lo si committa su un branch dedicato dicendo chiaramente nel messaggio che i test non passano.
+- **Committare spesso**: un commit per ogni passo logico concluso e verificato (una feature, un fix, un refactor, un aggiornamento di documentazione), non un unico commit a fine giornata. La history deve permettere di capire, confrontare e annullare ogni singolo cambiamento (`git log`, `git diff`, `git revert`, `git bisect`).
+- Un commit = un argomento. Codice e relativa documentazione GENIE nello stesso commit.
+- Messaggi chiari e descrittivi (cosa e perché), non "ok" / "last".
+- Mai committare `media/`, `*.bak`, `*.tmp`, segreti o credenziali (già coperti da `.gitignore`).
+
+**Quando creare un branch**
+- **Ogni volta che c'è rischio di breaking change** si lavora su un nuovo branch, non su `main`. Esempi:
+  - modifiche al formato di `show.json` o al contratto in [05-show.md](05-show.md) (`state.js` / `show_model.py`);
+  - modifiche alle API Flask o al canale `BroadcastChannel` palco ↔ regia;
+  - refactor di `engine.js`, del sequencer o del loop di rendering;
+  - aggiornamento di librerie (`static/vendor/`, `requirements.txt`);
+  - qualunque cosa possa rompere lo show dal vivo.
+- Nome: `feature/<descrizione>`, `fix/<descrizione>`, `refactor/<descrizione>`, `exp/<descrizione>` (esperimenti).
+- Anche sul branch si committa spesso.
+- Il merge in `main` avviene solo quando sul branch **tutti i test passano**.
+- Modifiche piccole e sicure (testi, doc, ritocchi isolati) possono andare direttamente su `main`, sempre con test verdi.
+
+> `main` deve essere sempre in uno stato funzionante e pronto per lo show.
 
 ## TODO
 
@@ -60,5 +158,8 @@ viz/
 - [x] Configurare assi (trend: X/Y visibili, stile dark) — v0.2
 - [x] Aggiungere KPI numerici alle barre (valori + unità 10⁻³ mg/lt) — v0.8
 - [x] Quarto grafico: cervello con attività — v1.3
+- [x] ECharts offline: `static/vendor/echarts.min.js`, niente CDN — v2.0
+- [ ] Verificare gli FPS sul portatile dello show con GPU reale (target 60 fps; i test headless sono già a 60)
+- [ ] Tenere le immagini ≤ 4K (ogni bitmap decodificata pesa in memoria; cache di 5)
 - [ ] Test deploy come Databricks App
 - [ ] Pulizia file orfani nella home directory (app.yaml, requirements.txt, app.py, templates/, static/ vuoti)
