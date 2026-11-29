@@ -11,7 +11,9 @@ const COLORS = ["#ffffff", "#ff4757", "#4d6bff"];
 // Amazzonia (v0.99d): light green, dark green, aqua green
 export const AMAZON_COLORS = ["#9dffb0", "#12863f", "#1de9b6"];
 // chaos mode only: emoji popping up on the brain alongside the circles
-const CHAOS_EMOJI = ["🐴", "🐱", "🐬", "💃", "🕺"];
+// v0.99e: + skier, elf (woman), rocket; bigger
+export const CHAOS_EMOJI = ["🐴", "🐱", "🐬", "💃", "🕺", "⛷️", "🧝‍♀️", "🚀"];
+const EMOJI_SIZE = [0.12, 0.08];   // × fit.w: base + random (v0.99c: 0.06 + 0.05)
 const EMOJI_SHARE = 0.3;      // fraction of chaos spawns that are emoji
 const MAX_EMOJI   = 18;       // max emoji on screen at once
 const EMOJI_FONT  = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
@@ -19,7 +21,7 @@ const EMOJI_FONT  = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",san
 // Perf: emoji are pre-rendered ONCE into small offscreen sprites and blitted
 // with drawImage (fillText of color emoji every frame dropped chaos to ~30 fps).
 // Circles are plain arc fills: cheap, and fewer than before.
-const EMOJI_SPRITE = 128;     // px, emoji sprite size
+const EMOJI_SPRITE = 160;     // px, emoji sprite size (v0.99e: bigger emoji)
 const CHAOS_HUES   = 12;      // chaos colors quantized to 12 hues (12 sprites)
 const _emojiSprites = new Map();
 // spawn rate [circles/s] = (RATE_BASE + RATE_LEVEL * level^2) * power (x2 in chaos)
@@ -162,7 +164,7 @@ export class BrainChart {
             this.dots.push({
                 u: u, v: v,
                 emoji: CHAOS_EMOJI[Math.floor(Math.random() * CHAOS_EMOJI.length)],
-                size: 0.06 + Math.random() * 0.05,              // × fit.w
+                size: EMOJI_SIZE[0] + Math.random() * EMOJI_SIZE[1],   // × fit.w
                 born: performance.now(),
                 life: 1300 + Math.random() * 900,
                 spin: (Math.random() - 0.5) * 1.2,
@@ -251,7 +253,7 @@ export class BrainChart {
                     ? 1.25 * Math.sin((age / 0.25) * Math.PI / 2)
                     : 1.25 - 0.25 * Math.min((age - 0.25) / 0.15, 1);
                 const alpha = Math.min(age * 10, 1) * (age > 0.75 ? (1 - age) / 0.25 : 1);
-                const px = Math.max(10, d.size * f.w * pop);
+                const px = Math.max(16, d.size * f.w * pop);
                 ctx.save();
                 ctx.translate(f.x + d.u * f.w, f.y + d.v * f.h);
                 ctx.rotate(Math.sin(age * 12) * 0.25 + d.spin * age);

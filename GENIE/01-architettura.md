@@ -88,6 +88,7 @@ app.js
 ├── charts/brain.js           BrainChart      (Canvas + sprite)
 ├── charts/bagai.js           BagaiChart      (Canvas + Web Audio: occhio HAL + 48 barrette bassi/acuti)
 ├── charts/towers.js          TowersChart     (Canvas: Garisenda e Asinelli in scala reale, ballano solo in chaos)
+├── charts/hearts.js          HeartsLayer     (Canvas sopra la fila in basso: cuoricini a 100)
 ├── charts/vitals.js          HeartRateTile, PressureTile (DOM)
 ├── version.js                APP_NAME "B.A.G.A.I.", APP_VERSION "0.99"
 ├── charts/overlay.js         OverlayFX       (Canvas full-screen)

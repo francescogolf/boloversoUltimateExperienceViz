@@ -38,7 +38,7 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | `chaos` | `on` bool | esplicito, NON toggle |
 | `audio_play` | `file` (.wav .mp3 .ogg), `mode` `overlay`(default)\|`replace`, `volume` 0..1 (default 1), `loop` bool (default false) | `replace` = ferma tutti gli audio poi suona |
 | `audio_stop` | — | ferma TUTTI gli audio, secco |
-| `video_play` | `file` (.mkv .mp4 .webm), `volume` 0..1 (default 1), `muted` (facoltativo, `true` = senza audio, v0.99d) | sostituisce un eventuale video in corso; con `muted` il video è muto e l'audio in corso continua in sottofondo |
+| `video_play` | `file` (.mkv .mp4 .webm), `volume` 0..1 (default 1), `muted` (facoltativo, `true` = senza audio, v0.99d), `end` (`close` default / `hold`, v0.99e, §16.3) | sostituisce un eventuale video in corso; con `muted` il video è muto e l'audio in corso continua in sottofondo |
 | `amazonia` | `on` true/false (v0.99d) | modalità Amazzonia (§15); esclude chaos |
 | `disconnect` | — (v0.99d) | grafici in modalità DISCONNECTED (= power off), toglie video e immagine; l'audio continua |
 | `video_stop` | — | |
@@ -355,3 +355,26 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 
 ### 15.4 Test
 `tests/unit/amazonia.test.mjs`, `tests/test_api.py::test_amazonia_disconnect_video_muted`, `tests/e2e/test_18_amazonia.py`.
+
+## 16. v0.99e — cuoricini su tutta la fila, emoji più grandi, video che resta nero
+
+### 16.1 Cuoricini a 100 (`static/js/charts/hearts.js`, `HeartsLayer`)
+- Quando il KPI principale arriva a 100 (`kpis.peak > 0.3`, power on), i cuoricini rossi/blu compaiono sovrapposti a **tutte** le visualizzazioni della fila in basso: torri, cervello, barre KPI, ECG. Prima erano solo nell'ECG.
+- Un unico `<canvas id="hearts-layer">` nella griglia del palco (`grid-column: 1 / 5; grid-row: 3`, `z-index: 10`, `pointer-events: none`) sopra i quattro box.
+- A ogni picco R dell'ECG (`ECGChart.onBeat`, collegato in `app.js`) parte una raffica di 1–2 cuori in ciascuno dei quattro box; in più cuori che salgono dal basso su tutta la larghezza (~9/s a peak pieno). Massimo 120.
+- Più grandi: raffica 28–54 px, ambiente 22–46 px (prima 12–26 / 9–23).
+- Hook di test: `__viz.hearts` (`.hearts`, `.spawned`, `.boxes`).
+
+### 16.2 Emoji in chaos
+- Nuove: ⛷️ sciatore, 🧝‍♀️ elfa, 🚀 razzo (oltre a 🐴 🐱 🐬 💃 🕺). `CHAOS_EMOJI` esportato da `brain.js`.
+- Più grandi: `0.12 + rand × 0.08` della larghezza dell'immagine (prima `0.06 + rand × 0.05`), sprite 160 px.
+
+### 16.3 Video: al termine si chiude o resta nero (`video_play.end`)
+- `end` facoltativo: `"close"` (default, campo assente) = alla fine naturale sfuma e torna l'interfaccia KPI; `"hold"` = alla fine naturale resta il player (cornice, timecode a fine, scritta `END`) con lo schermo nero, in attesa della prossima azione. Serve per mandare video in sequenza senza mai tornare ai KPI.
+- Video in attesa: `VideoPlayer.ended = true`, `status().ended/hold`, il palco resta coperto (`renderPaused`). Si chiude con `video_stop`, con un nuovo `video_play` o con Indietro (annulla il cue).
+- Sostituzione senza lampi: se un video copre ancora il palco (in riproduzione o in attesa) il nuovo player compare subito, senza dissolvenza, quindi i KPI non si vedono tra un video e l'altro.
+- Editor: select "AL TERMINE DEL VIDEO" (`data-testid=f-video-end`): "Si chiude e torna ai KPI" / "Resta lo schermo nero (attende la prossima azione)"; nell'elenco `(resta nero)`. Regia: "FINITO: schermo nero, in attesa".
+- Validazione (JS e Python): `end deve essere close o hold`.
+
+### 16.4 Test
+`tests/unit/videohold.test.mjs`, `tests/test_api.py::test_amazonia_disconnect_video_muted` (anche `end`), `tests/e2e/test_19_hearts_video_hold.py`.

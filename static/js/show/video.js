@@ -11,6 +11,9 @@ const CSS = `
  font-family:"Courier New",Consolas,monospace;color:#888;overflow:hidden}
 .vz-vp.in{opacity:1}
 .vz-vp.out{opacity:0;transition:opacity ${FADE_OUT_MS}ms ease}
+.vz-vp.now{transition:none}
+.vz-vp.held .vz-mid video{visibility:hidden}
+.vz-vp.held .vz-dot{animation:none;background:#555;box-shadow:none}
 .vz-top,.vz-bot{flex:0 0 auto;display:flex;align-items:center;gap:18px;padding:14px 24px;
  background:#000;font-size:18px;letter-spacing:2px}
 .vz-top{border-bottom:1px solid #333}
@@ -105,6 +108,9 @@ export class VideoPlayer {
 
     play(cueId, url, file, volume, opts) {
         try {
+            // replacing a video that still covers the stage (playing or held on black):
+            // the new player appears at once, so the KPIs never flash in between
+            var instant = !!(this._root && !this._fading && (this.covering || this.ended));
             this._teardown();                       // old video gone immediately
             this._ensureCss();
             var c = this._ensureContainer();
@@ -133,7 +139,13 @@ export class VideoPlayer {
             // "senza audio" option: the video never plays sound (other audio continues)
             var silent = !!(opts && opts.muted);
             if (silent) el.muted = true;
-            el.addEventListener("ended", () => { if (this._token === token) this._finish(true); });
+            // "hold" option: at the natural end the player stays on screen, black,
+            // waiting for the next action (video_play / video_stop / undo)
+            var hold = !!(opts && opts.hold);
+            el.addEventListener("ended", () => {
+                if (this._token !== token) return;
+                if (hold) this._hold(); else this._finish(true);
+            });
             el.addEventListener("error", () => {
                 if (this._token !== token || this.el !== el) return;
                 var code = el.error && el.error.code;
@@ -149,13 +161,20 @@ export class VideoPlayer {
             this.cueId = cueId;
             this.file = file;
             this.silent = silent;
+            this.hold = hold;
+            this.ended = false;
             this._fading = false;
             this._lastFrame = -1; this._lastPct = -1; this._lastSec = -1; this._lastDur = -2;
 
             el.src = url;
-            void root.offsetWidth;                  // flush style, then fade in
-            root.classList.add("in");
-            this._later(() => { if (this._token === token && !this._fading) this.covering = true; }, FADE_IN_MS);
+            if (instant) {
+                root.classList.add("now", "in");
+                this.covering = true;
+            } else {
+                void root.offsetWidth;              // flush style, then fade in
+                root.classList.add("in");
+                this._later(() => { if (this._token === token && !this._fading) this.covering = true; }, FADE_IN_MS);
+            }
 
             var p = el.play();
             if (p && typeof p.catch === "function") {
@@ -199,6 +218,18 @@ export class VideoPlayer {
         try { this.el.muted = false; } catch (e) { /* ignore */ }
     }
 
+    // Natural end with the "hold" option: black picture, chrome stays, still covering.
+    _hold() {
+        if (!this.el || this._fading || this.ended) return;
+        this.ended = true;
+        this.covering = true;
+        if (this._root) {
+            this._root.classList.add("held");
+            var rec = this._root.querySelector(".vz-rec");
+            if (rec) rec.textContent = "END";
+        }
+    }
+
     // Fade out (400 ms) then full teardown.
     stop() {
         if (!this.el) return;
@@ -233,6 +264,8 @@ export class VideoPlayer {
         this.covering = false; this._fading = false;
         this.mutedByPolicy = false;
         this.silent = false;
+        this.hold = false;
+        this.ended = false;
         this._tcEl = this._durEl = this._fillEl = this._clockEl = null;
         try {
             if (el) releaseVideo(el);
@@ -280,6 +313,8 @@ export class VideoPlayer {
             dur: Number.isFinite(d) ? Math.round(d * 10) / 10 : null,
             muted: !!this.mutedByPolicy,
             silent: !!this.silent,
+            hold: !!this.hold,
+            ended: !!this.ended,
         };
     }
 }
