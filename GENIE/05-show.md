@@ -179,9 +179,8 @@ python -m unittest discover -s tests/e2e -t . -v     # E2E
 
 | Suite | File | Test | Copre |
 |-------|------|------|-------|
-| Unit | `tests/unit/state.test.mjs` | 14 | `state.js`: `applyEvent`, `computeState`, `validateShow`, `describeEvent` |
-| Unit | `tests/unit/sequencer.test.mjs` | 22 | `sequencer.js` con engine/audio/video/image finti: load (errori inclusi), next/prev/goto, reload, `mediaUrl` |
-| API | `tests/test_api.py` | 24 | Flask test client su directory temporanee: pagine, `/media` (Range, 404), listing, `GET/PUT /api/show` (corrotto, atomico, `.bak`, warning, 400/413), tutte le regole di validazione |
+| Unit | `tests/unit/state.test.mjs` + `sequencer.test.mjs` | 49 | `state.js` (incl. `bar`/`bar_release`, `audioDrivesMouth`) e `sequencer.js` con engine/audio/video/image finti |
+| API | `tests/test_api.py` | 28 | Flask test client su directory temporanee: pagine, `/media` (Range, 404), listing, `GET/PUT /api/show` (corrotto, atomico, `.bak`, warning, 400/413), tutte le regole di validazione |
 | E2E 01 | `test_01_sequencer.py` | 13 | cursore, frecce, auto-ripetizione ignorata, pressioni rapide, `goto`, `reload` |
 | E2E 02 | `test_02_engine_events.py` | 19 | LEVEL, POWER, CHAOS: valori, peak, reset a 30, interazione con W/S/P/L, undo |
 | E2E 03 | `test_03_audio.py` | 22 | AUDIO play/stop: overlay e replace, volume, loop (anche WAV), max 8 voci, undo per cue, file mancanti/corrotti, fine naturale |
@@ -193,8 +192,11 @@ python -m unittest discover -s tests/e2e -t . -v     # E2E
 | E2E 09 | `test_09_robustness.py` | 14 | show corrotto o malformato, reload fallito, codici API su HTTP, eccezioni e rejection catturate, log capped a 20, `ping`, comando sconosciuto |
 | E2E 10 | `test_10_perf.py` | 10 | budget FPS (`fps.min ≥ 25`) in idle, peak, chaos, chaos al 100, video, immagine, due audio + video, ripresa dopo immagine su chaos, CPU throttle 2× (4× informativo) |
 | E2E 11 | `test_11_soak.py` | 1 | ~60 s di avanti/indietro su show misto: heap e DOM |
+| E2E 12 | `test_12_autoplay_locked.py` | 5 | Chrome con autoplay bloccato: audio in attesa e partenza al clic, video muto poi audio, indicatori |
+| E2E 13 | `test_13_stage_v099.py` | 15 | layout C, nome/versione, KPI gigante semitrasparente, bocca (piatta, attiva, `mouth:false`, fallback senza Web Audio, power off), FPS con bocca + chaos |
+| E2E 14 | `test_14_bars.py` | 24 | barre agganciate (oscillazione, rilascio, rilascia tutte, undo, goto, reload, power, chaos), pannello regia, editor, trend vivace e wobble |
 
-Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264), un server Flask avviato dal test su porta libera con show e media temporanei. Totale E2E: 178 test.
+Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264), un server Flask avviato dal test su porta libera con show e media temporanei. Totale E2E: 222 test.
 
 ## 10. Prestazioni e robustezza
 
@@ -243,6 +245,7 @@ CSS Grid 2 colonne (`2fr 1fr`) × 3 righe uguali:
 - Canvas. Due linee orizzontali vicine al centro, piatte nel silenzio, come labbra astratte: **sopra** (viola `#a259ff`) la forma d'onda delle **basse** frequenze, **sotto** (ciano `#19e3ff`) quella delle **alte**. Inviluppo che va a zero ai bordi (angoli della bocca), glow leggero.
 - Web Audio: un solo `AudioContext` condiviso (quello già usato per lo sblocco audio in `app.js`). `MouthChart.input` (GainNode) → `BiquadFilter lowpass ~250 Hz` → `AnalyserNode` bassi; `input` → `highpass ~2 kHz` → `AnalyserNode` acuti. Auto-gain separato per ciascuna banda (gli acuti sono deboli). Ogni frame: `getFloatTimeDomainData` (fftSize 1024/2048), disegno decimato (~160 punti).
 - `AudioManager`: ogni voce crea `createMediaElementSource(el)` → `ctx.destination` (deve continuare a suonare normalmente); se la voce ha `mouth: true` collega anche → `mouth.input`. Al rilascio della voce `disconnect()` dei nodi. Se il contesto non esiste o fallisce → l'audio suona come prima senza bocca (mai bloccare l'audio per la bocca).
+- Soglie volutamente basse (gate RMS 0.00025/0.00015, auto-gain con floor 0.004/0.0015): anche tracce molto piane (≈ −45 dBFS, come l'mp3 d'esempio fatto di impulsi radi) muovono le labbra; il silenzio digitale resta piatto.
 - `audio_play.mouth` (bool, **default true**: assente = true; `audioDrivesMouth(ev)` in state.js). Il sequencer lo passa ad `AudioManager.play(..., {mouth})`. Editor: checkbox "anima la bocca" (spuntata di default).
 - Test hook: `__viz.mouth` con `.levelLow`, `.levelHigh` (RMS 0..1 dell'ultimo frame) e `.active` (bool).
 

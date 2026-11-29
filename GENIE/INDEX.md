@@ -4,7 +4,9 @@
 
 Cruscotto animato (4 visualizzazioni) che simula dati di sensori reali, con un **framework di show a cue** per lo spettacolo teatrale: una sequenza di eventi (livello, power, chaos, audio, video, immagini) eseguita con le frecce da una regia separata. Sfondo nero. I grafici sono alimentati da un motore KPI condiviso.
 
-**Stato**: v2.0 — framework di show: palco `/`, regia `/regia` (solo dark), editor `/editor`, show in `show.json`, media in `media/`, funzionamento offline (`python app.py` o `avvia-show.bat`). ECharts ora locale (nessuna CDN).
+**Stato**: v0.99 "B.A.G.A.I." (nome e versione mostrati sul palco) — layout C (trend + KPI gigante semitrasparente a sx, bocca audio sotto; cervello/ECG/barre a dx), bocca audio a due linee (bassi viola / acuti ciano), trend e barre più movimentati, eventi BARRA / RILASCIA BARRA e pannello Barre in regia. Vedi [05-show.md §11](05-show.md).
+
+**Precedente**: v2.0 (numerazione interna del framework) — framework di show: palco `/`, regia `/regia` (solo dark), editor `/editor`, show in `show.json`, media in `media/`, funzionamento offline (`python app.py` o `avvia-show.bat`). ECharts ora locale (nessuna CDN).
 Storico: v1.6 KPI trend in basso al centro · v1.5 oscillazioni casuali · v1.4 emoji in chaos · v1.3 pannello cervello · v1.2 molla W/S ed effetto "100" · v1.1 chaos, heartRate, overlay.
 
 > L'app è deployata come Databricks App **`test`** (https://test-2304290242148007.7.azure.databricksapps.com). Il deploy serve solo la dashboard: `media/` è gitignored e **non** viene deployato. Lo show è pensato per girare **in locale, offline**.
@@ -86,6 +88,7 @@ viz/
 │       │   ├── ecg.js          # Sweep ECG (Canvas) — heartRate
 │       │   ├── bars.js         # Barre colorate (ECharts) — 7 KPI
 │       │   ├── brain.js        # Cervello + cerchi/emoji (Canvas, sprite) — level
+│       │   ├── mouth.js        # Bocca audio: bassi/acuti via Web Audio (Canvas) — v0.99
 │       │   └── overlay.js      # Effetti chaos (Canvas full-screen)
 │       └── show/
 │           ├── state.js        # Modello puro dello show (applyEvent, computeState, validazione)

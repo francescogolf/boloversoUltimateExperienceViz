@@ -135,7 +135,7 @@ class TestSequencerBasics(E2EBase):
         p = self.open_stage(evs)
         p.evaluate("__viz.seq.goto(3)")
         self.assertEqual(self.cursor(p), 3)
-        self.assertEqual(self.state(p), {"level": 80, "power": False, "chaos": True, "image": None})
+        self.assertEqual(self.state(p), {"level": 80, "power": False, "chaos": True, "image": None, "bars": [None] * 7})
         e = self.engine(p)
         self.assertEqual((e["tp"], e["tc"]), (0, 1))
         p.evaluate("__viz.seq.goto(99)")
@@ -150,7 +150,7 @@ class TestSequencerBasics(E2EBase):
         regia = self.open_regia()
         regia.evaluate("__regia.send({cmd: 'goto', index: 3})")
         self.wait(stage, "__viz.seq.cursor === 3")
-        self.assertEqual(self.state(stage), {"level": 80, "power": False, "chaos": True, "image": None})
+        self.assertEqual(self.state(stage), {"level": 80, "power": False, "chaos": True, "image": None, "bars": [None] * 7})
         # next executes the cue at index 3
         self.right(stage)
         self.assertEqual(self.state(stage)["level"], 10)

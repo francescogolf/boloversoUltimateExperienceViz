@@ -60,7 +60,7 @@ CSS Grid con 2 righe × 3 colonne:
 └──────────────┴──────────────┴──────────────┘
 ```
 
-- `grid-template-rows: 60% 40%`, `grid-template-columns: 1fr 1fr 1fr`, `gap: 4px`, `padding: 4px`.
+- v0.99 (layout C): `grid-template-columns: 2fr 1fr`, 3 righe `1fr`; trend su righe 1–2 a sinistra, bocca audio in riga 3 a sinistra; a destra cervello / ECG / barre. `gap: 4px`, `padding: 4px`, bordi pannelli `#1e1e28`. Dettagli in [05-show.md §11](05-show.md).
 - Sfondo `#000`, `overflow: hidden`.
 
 Layer sovrapposti (tutti `position: fixed`, `pointer-events: none`):
@@ -85,6 +85,8 @@ app.js
 ├── charts/ecg.js             ECGChart        (Canvas)
 ├── charts/bars.js            BarsChart       (ECharts)
 ├── charts/brain.js           BrainChart      (Canvas + sprite)
+├── charts/mouth.js           MouthChart      (Canvas + Web Audio, bassi/acuti)
+├── version.js                APP_NAME "B.A.G.A.I.", APP_VERSION "0.99"
 ├── charts/overlay.js         OverlayFX       (Canvas full-screen)
 ├── show/sequencer.js         Sequencer  → usa state.js, engine, audio, video, image
 ├── show/audio.js             AudioManager
