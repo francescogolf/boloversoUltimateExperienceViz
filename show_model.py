@@ -1,0 +1,104 @@
+"""Python port of static/js/show/state.js validation (same rules, same Italian messages)."""
+import re
+
+EXT = {
+    "audio": (".wav", ".mp3", ".ogg"),
+    "video": (".mkv", ".mp4", ".webm"),
+    "image": (".png", ".jpg", ".jpeg", ".webp", ".gif"),
+}
+
+# Event type -> media kind (None when the event carries no file).
+EVENT_KINDS = {
+    "level": None, "power": None, "chaos": None,
+    "audio_play": "audio", "audio_stop": None,
+    "video_play": "video", "video_stop": None,
+    "image_show": "image", "image_hide": None,
+}
+
+
+def kind_of(file):
+    """Media kind of a file name from its extension, or None."""
+    if not isinstance(file, str):
+        return None
+    f = file.lower()
+    for kind, exts in EXT.items():
+        if f.endswith(exts):
+            return kind
+    return None
+
+
+def _is_int(v):
+    # Mirrors JS Number.isInteger: bools are not numbers; 50.0 counts as integer.
+    if isinstance(v, bool):
+        return False
+    return isinstance(v, int) or (isinstance(v, float) and v.is_integer())
+
+
+def validate_event(ev):
+    """Return a list of Italian error strings for one event."""
+    if not isinstance(ev, dict):
+        return ["evento non valido"]
+    errs = []
+    if not isinstance(ev.get("id"), str) or not ev.get("id"):
+        errs.append("id mancante")
+    t = ev.get("type")
+    if not isinstance(t, str) or t not in EVENT_KINDS:
+        return errs + ["tipo sconosciuto: %s" % ("undefined" if t is None else t)]
+    kind = EVENT_KINDS[t]
+    for k in ("label", "notes"):
+        if k in ev and not isinstance(ev[k], str):
+            errs.append("%s deve essere testo" % k)
+    if t == "level":
+        v = ev.get("value")
+        if not _is_int(v) or v < 1 or v > 100:
+            errs.append("value deve essere un intero 1..100")
+    if t in ("power", "chaos") and not isinstance(ev.get("on"), bool):
+        errs.append("on deve essere true/false")
+    if kind:
+        f = ev.get("file")
+        if not isinstance(f, str) or not f:
+            errs.append("file mancante")
+        elif re.search(r"[\\/]", f) or f.startswith("."):
+            errs.append("file: solo nome, senza percorso")
+        elif kind_of(f) != kind:
+            errs.append("file: estensione non valida per " + kind)
+    if t == "audio_play":
+        if "mode" in ev and ev["mode"] not in ("overlay", "replace"):
+            errs.append("mode deve essere overlay o replace")
+        if "loop" in ev and not isinstance(ev["loop"], bool):
+            errs.append("loop deve essere true/false")
+    if t in ("audio_play", "video_play") and "volume" in ev:
+        v = ev["volume"]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not (0 <= v <= 1):
+            errs.append("volume deve essere 0..1")
+    return errs
+
+
+def validate_show(show):
+    """Return [{index, id, errors}]; top-level problems use index -1."""
+    if not isinstance(show, dict):
+        return [{"index": -1, "id": None, "errors": ["show deve essere un oggetto"]}]
+    out = []
+    if "version" in show and (isinstance(show["version"], bool) or show["version"] != 1):
+        out.append({"index": -1, "id": None, "errors": ["version deve essere 1"]})
+    if "title" in show and not isinstance(show["title"], str):
+        out.append({"index": -1, "id": None, "errors": ["title deve essere testo"]})
+    events = show.get("events")
+    if not isinstance(events, list):
+        return out + [{"index": -1, "id": None, "errors": ["show.events deve essere una lista"]}]
+    seen = set()
+    for i, ev in enumerate(events):
+        errs = validate_event(ev)
+        ev_id = ev.get("id") if isinstance(ev, dict) else None
+        if isinstance(ev_id, str):
+            if ev_id in seen:
+                errs.append("id duplicato")
+            seen.add(ev_id)
+        if errs:
+            out.append({"index": i, "id": ev_id, "errors": errs})
+    return out
+
+
+def normalize_show(show):
+    """Canonical top-level shape: version 1, title string, events list."""
+    return {"version": 1, "title": show.get("title", ""), "events": show["events"]}
