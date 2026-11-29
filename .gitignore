@@ -1,0 +1,8 @@
+media/*
+!media/.gitkeep
+show.json.bak
+show.json.tmp
+__pycache__/
+*.pyc
+test-results/
+tests/.artifacts/
