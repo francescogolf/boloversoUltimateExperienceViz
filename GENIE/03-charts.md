@@ -10,7 +10,7 @@
 ### Comportamento
 - Buffer circolare di **80 punti** (~12 secondi di storia a 150ms/punto) — scorrimento visibile
 - Ogni tick aggiunge un punto e rimuove il più vecchio (effetto scorrimento)
-- Due linee smooth (fattore 0.3) senza simboli — stessa base, rumore indipendente → si incrociano frequentemente
+- Due linee smooth (fattore 0.5) senza simboli — stessa base, rumore indipendente → si incrociano frequentemente
 - Perturbazione scala con level: più W → più ampiezza oscillazioni
 
 ### Stile attuale
@@ -18,14 +18,14 @@
 |-----------|--------|
 | Colore linea A | `#ff4757` (rosso) con glow `rgba(255,71,87,0.4)` |
 | Colore linea B | `#3742fa` (blu) con glow `rgba(55,66,250,0.4)` |
-| Larghezza linee | 2px |
+| Larghezza linee | 4px (glow shadowBlur 12) |
 | Glow | `shadowBlur: 8` per entrambe |
 | Area fill | Gradient leggero 10% → 0% per ciascuna linea |
 | Asse X | visibile (linea `#333`), no label, no tick |
 | Asse Y | visibile (linea `#333`), label `#555` 10px, splitLine `#1a1a1a` |
 | Y range | fisso 0%–100% (formatter `{value}%`, overflow ammesso) |
 | Animation | `false` (aggiornamento diretto) |
-| KPI overlay | bianco, 32px monospace bold, in alto a destra — media (A+B)/2 arrotondata, suffisso `%` |
+| KPI overlay | bianco, 48px (`KPI_FONT`) monospace bold, **in basso al centro** del grafico (sopra l'asse X, z sopra le linee) — media (A+B)/2 arrotondata e limitata a 0–100, suffisso `%`. Con `peak`: mostra `100%`, cresce fino a ~81px e pulsa rosso↔blu con glow (~1.6 Hz). "DISCONNECTED" (power off) appare subito sopra il numero |
 | Background | trasparente (eredita nero da body) |
 
 ### Parametri configurabili
@@ -166,3 +166,34 @@ efficiency=18, load=14, saturation=22, latency=25. Questo crea movimento ampio e
 - **Trend**: linee cambiano hue HSL in rotazione continua (hA, hA+120°)
 - **ECG**: colore traccia ruota hue ogni frame
 - **Bars**: 5 hue equidistanti (base + i×72°) rotanti
+
+## Effetto "100" (`kpis.peak`)
+
+Quando il livello raggiunge il 100 (vedi `peak` in 02-engine-kpi.md):
+
+- **Trend**: il KPI (in basso al centro) si fissa a `100%`, si ingrandisce e pulsa tra `#ff4757` e `#3742fa` con alone luminoso.
+- **Bars**: la palette sfuma da giallo→rosso a blu→viola→rosso (`_peakColors`, stesse tinte delle linee e dei cuori) e ruota di una posizione a ogni tick (shimmer). Etichette bianche in grassetto. In chaos prevalgono i colori chaos.
+- **ECG**: canvas separato sopra la traccia (`this.layer`, ripulito a ogni frame). Ogni picco R emette 2–4 cuori; altri salgono dal basso. Colori alternati rosso `#ff4757` / blu `#4d6bff`, salgono ondeggiando e svaniscono in 2–4s. Max 90 cuori. Power off li azzera.
+
+## 4. Brain (`charts/brain.js`)
+
+**Posizione**: in basso al centro, tra ECG e bars.
+**KPI**: `level` (live, per-frame), `power`, `chaos`
+**Cadenza aggiornamento**: ogni frame (rAF), Canvas 2D
+
+- Disegna `static/img/brain.jpg` adattata al pannello (contain, centrata); si attenua con `power` (25% a power off).
+- **Maschera della sagoma** (calcolata una volta al caricamento dell'immagine, a 200 px di larghezza): soglia sui pixel viola (`max(R,B) > 50`) → dilatazione r=4 per chiudere i vuoti del wireframe → flood-fill dello sfondo dai bordi → erosione r=5. I punti interni (~10.000) sono l'unico posto dove nascono i cerchi: **mai sullo sfondo nero**.
+- **Cerchi di attività**: colori casuali tra bianco `#ffffff`, rosso `#ff4757`, blu `#4d6bff` (in chaos: tinte casuali); gradiente radiale con blending additivo (`lighter`); crescono con ease-out e svaniscono.
+- **Dipendenza dal livello**:
+
+| level | nascite/s | vita media | cerchi attivi (~) |
+|-------|-----------|------------|-------------------|
+| 0     | 1.5       | ~1.6 s     | 3 |
+| 0.5   | 13.5      | ~1.2 s     | 16 |
+| 1     | 49.5      | ~0.6 s     | 31 |
+
+  Formula: `rate = (1.5 + 48 × L²) × P` (×2 in chaos, 0 a power off); `life = (1700 − 1100 × L) ms × [0.7–1.3]`; raggio `(0.008 + rand × (0.012 + 0.012 × L)) × larghezza immagine`. Max 260 cerchi.
+- **Emoji in chaos**: solo con chaos attivo, il 30% delle nascite è un'emoji (🐴 🐱 🐬 💃 🕺) invece di un cerchio, sempre in un punto interno della sagoma. Appaiono con un "pop" (ingrandimento con rimbalzo), ondeggiano/ruotano, a volte specchiate, e svaniscono in 1.3–2.2 s. Massimo 18 contemporanee. Disegnate sopra i cerchi con blending normale (colori fedeli). Font: Segoe UI Emoji / Apple Color Emoji / Noto Color Emoji.
+- Parametri principali in testa al file: `MASK_W`, `MAX_DOTS`, `COLORS`, `CHAOS_EMOJI`, `EMOJI_SHARE`, `MAX_EMOJI`.
+
+> Debug: `window.__viz.engine` e `window.__viz.charts` (definiti in `app.js`) permettono di ispezionare lo stato dalla console del browser.

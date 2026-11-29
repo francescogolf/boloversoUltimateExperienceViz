@@ -40,19 +40,18 @@ Nessuna dipendenza Python aggiuntiva — tutta la logica è JS client-side.
 
 ## Layout HTML (templates/index.html)
 
-CSS Grid con 2 righe × 2 colonne:
+CSS Grid con 2 righe × 3 colonne:
 
 ```
-┌──────────────────────────────────────┐
-│         trend-container (60%)         │  ← grid-column: 1 / -1
-├──────────────────┬───────────────────┤
-│  ecg-container   │  bars-container   │  ← 40% altezza, 50/50 larghezza
-│   (40% × 50%)    │   (40% × 50%)    │
-└──────────────────┴───────────────────┘
+┌────────────────────────────────────────────┐
+│            trend-container (60%)            │  ← grid-column: 1 / -1
+├──────────────┬──────────────┬──────────────┤
+│ ecg-container│brain-container│bars-container│  ← 40% altezza, 1/3 larghezza ciascuno
+└──────────────┴──────────────┴──────────────┘
 ```
 
 - `grid-template-rows: 60% 40%`
-- `grid-template-columns: 1fr 1fr`
+- `grid-template-columns: 1fr 1fr 1fr` — riga in basso: ECG | brain | bars
 - `gap: 4px`, `padding: 4px`
 - Sfondo: `#000` (nero pieno)
 - Overflow: `hidden` (nessuna scrollbar)
@@ -68,7 +67,8 @@ app.js
 ├── import { KPIEngine }  from "./engine.js"
 ├── import { TrendChart } from "./charts/trend.js"
 ├── import { ECGChart }   from "./charts/ecg.js"
-└── import { BarsChart }  from "./charts/bars.js"
+├── import { BarsChart }  from "./charts/bars.js"
+└── import { BrainChart } from "./charts/brain.js"
 ```
 
 ECharts è caricato via CDN (`<script>` globale) — disponibile come variabile globale `echarts` in tutti i moduli.

@@ -1,14 +1,48 @@
 // KPI Engine — shared state for all charts
 // W/S adjust level, P toggles power, L toggles chaos mode.
+//
+// Smoothing: level/power/chaos/peak are eased EVERY FRAME via step(dt)
+// (not every 500ms tick), so W/S transitions are continuous S-curves
+// instead of visible staircases. tick() still produces the slow KPI
+// snapshot for bars/ECG; sampleTrend(dt) produces continuous trend values.
+
+// Critically-damped spring: soft start, soft stop, no overshoot.
+// omega [rad/s] — higher = faster. ~90% reached at t ≈ 3.9 / omega.
+const LEVEL_OMEGA = 2.0;          // ≈ 2s for a W/S step to settle
+
+// First-order rates [1/s] (converted from the old per-tick factors)
+const POWER_RATE     = 0.17;      // old 0.08 per tick
+const CHAOS_RATE_ON  = 0.86;      // old 0.35 per tick
+const CHAOS_RATE_OFF = 0.26;      // old 0.12 per tick
+const PEAK_RATE_ON   = 4.0;       // peak glow fades in fast (~0.5s)
+const PEAK_RATE_OFF  = 1.5;       // ...and out a bit slower
+
+// "Reached 100" hysteresis on level (avoids flicker at the threshold)
+const PEAK_ON  = 0.97;
+const PEAK_OFF = 0.92;
+
+// "Wobble" events: every 6–15s (random) a short burst of extra, visible
+// oscillation on the trend lines and the bars. NOT applied to heartRate
+// or level, so ECG and brain are unaffected.
+const WOBBLE_GAP_MIN = 6, WOBBLE_GAP_MAX = 15;   // seconds between events
+const WOBBLE_DUR_MIN = 1.8, WOBBLE_DUR_MAX = 3.2; // event length [s]
+const WOBBLE_TREND_AMP = [6, 13];                 // trend amplitude range [points]
+const WOBBLE_BARS_AMP  = [8, 18];                 // bars amplitude range [points]
+const WOBBLE_FREQ      = [0.7, 1.5];              // trend wiggle frequency [Hz]
 
 export class KPIEngine {
     constructor() {
         this.level = 0.5;
+        this.levelVel = 0;
         this.targetLevel = 0.5;
         this.power = 1;
         this.targetPower = 1;
         this.chaos = 0;
         this.targetChaos = 0;
+        this.peak = 0;              // 0..1, smooth "at 100" intensity
+        this._peakOn = false;
+        this._wob = null;           // active wobble event (or null)
+        this._nextWob = Date.now() + this._rand(WOBBLE_GAP_MIN, WOBBLE_GAP_MAX) * 1000;
         this._noise = {};
         const keys = [
             "throughputA", "throughputB", "heartRate", "efficiency",
@@ -20,6 +54,11 @@ export class KPIEngine {
                 p2: Math.random() * 1000
             };
         }
+        // separate continuous oscillators for the trend lines
+        this._trendNoise = {
+            A: { p1: Math.random() * 1000, p2: Math.random() * 1000 },
+            B: { p1: Math.random() * 1000, p2: Math.random() * 1000 },
+        };
     }
 
     nudge(direction) {
@@ -48,12 +87,130 @@ export class KPIEngine {
         }
     }
 
+    _rand(a, b) { return a + Math.random() * (b - a); }
+
+    // Schedule / expire wobble events (called every frame from step()).
+    _updateWobble() {
+        const now = Date.now();
+        if (this._wob && now >= this._wob.end) {
+            this._wob = null;
+            this._nextWob = now + this._rand(WOBBLE_GAP_MIN, WOBBLE_GAP_MAX) * 1000;
+        }
+        if (!this._wob && now >= this._nextWob) {
+            const dur = this._rand(WOBBLE_DUR_MIN, WOBBLE_DUR_MAX) * 1000;
+            this._wob = {
+                start: now,
+                end: now + dur,
+                trendAmp: this._rand(WOBBLE_TREND_AMP[0], WOBBLE_TREND_AMP[1]),
+                barsAmp:  this._rand(WOBBLE_BARS_AMP[0], WOBBLE_BARS_AMP[1]),
+                freq:     this._rand(WOBBLE_FREQ[0], WOBBLE_FREQ[1]),
+                // A and B move differently (not mirrored, not identical)
+                phA: Math.random() * 6.28,
+                phB: Math.random() * 6.28,
+                fB:  this._rand(0.8, 1.25),
+            };
+        }
+    }
+
+    // Smooth bump 0→1→0 over the event.
+    _wobEnv() {
+        const w = this._wob;
+        if (!w) return 0;
+        const x = (Date.now() - w.start) / (w.end - w.start);
+        if (x <= 0 || x >= 1) return 0;
+        const s = Math.sin(Math.PI * x);
+        return s * s;
+    }
+
+    // Extra offset for a trend line ("A" or "B").
+    _wobTrend(which) {
+        const w = this._wob;
+        if (!w) return 0;
+        const t = (Date.now() - w.start) / 1000;
+        const f = which === "A" ? w.freq : w.freq * w.fB;
+        const ph = which === "A" ? w.phA : w.phB;
+        const v = Math.sin(2 * Math.PI * f * t + ph) * 0.75
+                + Math.sin(2 * Math.PI * f * 2.3 * t + ph * 1.7) * 0.25;
+        return v * w.trendAmp * this._wobEnv() * this.power;
+    }
+
+    // Extra random kick for a bar KPI (called at tick cadence).
+    _wobBar() {
+        const w = this._wob;
+        if (!w) return 0;
+        return (Math.random() * 2 - 1) * w.barsAmp * this._wobEnv() * this.power;
+    }
+
+    // Per-frame easing. dt in seconds.
+    step(dt) {
+        this._updateWobble();
+        dt = Math.min(Math.max(dt, 0), 0.1);   // tab-switch safety
+
+        // level: critically-damped spring
+        const w = LEVEL_OMEGA;
+        const acc = w * w * (this.targetLevel - this.level) - 2 * w * this.levelVel;
+        this.levelVel += acc * dt;
+        this.level += this.levelVel * dt;
+        if (this.level < 0) { this.level = 0; this.levelVel = 0; }
+        if (this.level > 1) { this.level = 1; this.levelVel = 0; }
+
+        const ease = (cur, target, rate) =>
+            cur + (target - cur) * (1 - Math.exp(-rate * dt));
+
+        this.power = ease(this.power, this.targetPower, POWER_RATE);
+        this.chaos = ease(this.chaos, this.targetChaos,
+            this.targetChaos > 0.5 ? CHAOS_RATE_ON : CHAOS_RATE_OFF);
+
+        // peak ("reached 100"): hysteresis on level, only when powered
+        if (this._peakOn) {
+            if (this.level < PEAK_OFF || this.targetPower < 0.5) this._peakOn = false;
+        } else if (this.level >= PEAK_ON && this.targetPower > 0.5) {
+            this._peakOn = true;
+        }
+        const peakTarget = this._peakOn ? 1 : 0;
+        this.peak = ease(this.peak, peakTarget,
+            peakTarget > 0.5 ? PEAK_RATE_ON : PEAK_RATE_OFF);
+    }
+
+    // Live smooth state, to merge into the last KPI snapshot every frame.
+    live() {
+        return {
+            level: this.level,
+            power: this.power,
+            chaos: this.chaos,
+            peak:  this.peak,
+        };
+    }
+
+    _breath() {
+        const t = Date.now() / 1000;
+        return 0.5 + 0.3 * Math.sin(t * 0.4) + 0.2 * Math.sin(t * 0.17);
+    }
+
+    // Continuous trend sample (called every ~50ms). dt in seconds.
+    sampleTrend(dt) {
+        const L = this.level, P = this.power, C = this.chaos;
+        const cm = 1 + C * 6;
+        const trendAmp = (2.5 + this._breath() * 12) * P * cm;
+        const baseT = L * 100 * P;
+        // chaos spikes: same average rate as the old per-tick spikes
+        const spikeP = Math.min(1, dt / 0.5);
+
+        const s = (osc) => {
+            osc.p1 += dt * (0.06 + Math.random() * 0.02);
+            osc.p2 += dt * (0.14 + Math.random() * 0.03);
+            let v = (Math.sin(osc.p1) * 0.55 + Math.sin(osc.p2) * 0.30) * trendAmp;
+            if (C > 0.01 && Math.random() < spikeP) v += C * (Math.random() - 0.3) * 50;
+            return baseT + v;
+        };
+        return {
+            throughputA: s(this._trendNoise.A) + this._wobTrend("A"),
+            throughputB: s(this._trendNoise.B) + this._wobTrend("B"),
+        };
+    }
+
+    // Slow KPI snapshot (every 500ms) — uses the current smooth level.
     tick() {
-        this.level += (this.targetLevel - this.level) * 0.18;
-        this.power += (this.targetPower - this.power) * 0.08;
-        // chaos: fast on (~3s), slow off (~10s)
-        const chaosSpeed = this.targetChaos > 0.5 ? 0.35 : 0.12;
-        this.chaos += (this.targetChaos - this.chaos) * chaosSpeed;
         const L = this.level;
         const P = this.power;
         const C = this.chaos;
@@ -74,24 +231,24 @@ export class KPIEngine {
         const spike = (amp) => C * (Math.random() - 0.3) * amp;
 
         // Volatility: constant & small, with periodic gentle pulses
-        const t = Date.now() / 1000;
-        const breath = 0.5 + 0.3 * Math.sin(t * 0.4) + 0.2 * Math.sin(t * 0.17);
-        const trendAmp = (2.5 + breath * 12) * P * cm;
+        const trendAmp = (2.5 + this._breath() * 12) * P * cm;
         const baseT = L * 100 * P;
 
         return {
             level:       L,
             power:       P,
             chaos:       C,
-            throughputA: baseT + n("throughputA", trendAmp) + spike(50),
+            peak:        this.peak,
+            throughputA: baseT + n("throughputA", trendAmp) + spike(50) + this._wobBar(),
             throughputB: baseT + n("throughputB", trendAmp) + spike(50),
             heartRate:   (70 + L * 50 + n("heartRate", 4) + spike(80)) * P,
-            efficiency:  (L * 55 + 35  + n("efficiency", 22 * cm) + spike(30)) * P,
-            load:        (L * 65 + 20  + n("load", 20 * cm) + spike(30)) * P,
-            latency:     ((1 - L) * 140 + 25 + n("latency", 25 * cm) + spike(40)) * P,
-            saturation:  (L * 75 + 15  + n("saturation", 25 * cm) + spike(30)) * P,
-            pressure:    (L * 25 + 60  + n("pressure", 16 * cm) + spike(25)) * P,
-            flowRate:    (L * 75 + 8   + n("flowRate", 22 * cm) + spike(25)) * P,
+            // bars: + wobble kick (already scaled by power)
+            efficiency:  (L * 55 + 35  + n("efficiency", 22 * cm) + spike(30)) * P + this._wobBar(),
+            load:        (L * 65 + 20  + n("load", 20 * cm) + spike(30)) * P + this._wobBar(),
+            latency:     ((1 - L) * 140 + 25 + n("latency", 25 * cm) + spike(40)) * P + this._wobBar() * 1.8,
+            saturation:  (L * 75 + 15  + n("saturation", 25 * cm) + spike(30)) * P + this._wobBar(),
+            pressure:    (L * 25 + 60  + n("pressure", 16 * cm) + spike(25)) * P + this._wobBar(),
+            flowRate:    (L * 75 + 8   + n("flowRate", 22 * cm) + spike(25)) * P + this._wobBar(),
         };
     }
 }

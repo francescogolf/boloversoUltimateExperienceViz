@@ -1,6 +1,8 @@
 // Scrolling dual trend lines — full-width, top panel.
 // Red (throughputA) + Blue (throughputB), axes visible, perturbation scales with level.
 
+const KPI_FONT = 48;   // px — KPI number size (was 32, +50%)
+
 export class TrendChart {
     constructor(container) {
         this.maxPoints = 240;
@@ -34,21 +36,24 @@ export class TrendChart {
                 axisLabel: { color: "#555", fontSize: 10, formatter: "{value}%" },
                 splitLine: { lineStyle: { color: "#1a1a1a" } },
             },
+            // KPI: bottom-center of the trend panel, above the x axis
             graphic: [{
                 type: "text",
-                right: 25,
-                top: 5,
+                left: "center",
+                bottom: 40,
+                z: 100,
                 style: {
                     text: "",
                     fill: "#fff",
-                    fontSize: 32,
+                    fontSize: KPI_FONT,
                     fontWeight: "bold",
                     fontFamily: "monospace",
                 },
             }, {
                 type: "text",
-                right: 25,
-                top: 42,
+                left: "center",
+                bottom: 40 + KPI_FONT + 8,
+                z: 100,
                 style: {
                     text: "",
                     fill: "#ff3333",
@@ -62,13 +67,13 @@ export class TrendChart {
                     name: "A",
                     type: "line",
                     data: [],
-                    smooth: 0.3,
+                    smooth: 0.5,
                     symbol: "none",
                     lineStyle: {
                         color: "#ff4757",
-                        width: 2,
+                        width: 4,
                         shadowColor: "rgba(255,71,87,0.4)",
-                        shadowBlur: 8,
+                        shadowBlur: 12,
                     },
                     areaStyle: {
                         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -81,13 +86,13 @@ export class TrendChart {
                     name: "B",
                     type: "line",
                     data: [],
-                    smooth: 0.3,
+                    smooth: 0.5,
                     symbol: "none",
                     lineStyle: {
                         color: "#3742fa",
-                        width: 2,
+                        width: 4,
                         shadowColor: "rgba(55,66,250,0.4)",
-                        shadowBlur: 8,
+                        shadowBlur: 12,
                     },
                     areaStyle: {
                         color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
@@ -125,15 +130,42 @@ export class TrendChart {
         }
         var avg = Math.round((kpis.throughputA + kpis.throughputB) / 2);
         if (avg < 0) avg = 0;
+        if (avg > 100) avg = 100;
         var off = (kpis.power ?? 1) < 0.5;
+
+        // "Reached 100": the KPI grows, glows and pulses red ↔ blue
+        var peak = kpis.peak || 0;
+        if (peak > 0.5) avg = 100;
+        var kpiStyle = { text: avg + "%" };
+        if (peak > 0.02) {
+            var beat = 0.5 + 0.5 * Math.sin(Date.now() / 260);   // ~1.6 Hz pulse
+            var glow = TrendChart._mix("#ff4757", "#3742fa", beat);
+            kpiStyle.fill = TrendChart._mix("#ffffff", glow, peak);
+            kpiStyle.fontSize = Math.round(KPI_FONT * (1 + peak * (0.5 + beat * 0.19)));
+            kpiStyle.shadowColor = glow;
+            kpiStyle.shadowBlur = peak * (18 + beat * 22);
+        } else {
+            kpiStyle.fill = "#fff";
+            kpiStyle.fontSize = KPI_FONT;
+            kpiStyle.shadowBlur = 0;
+        }
+
         this.chart.setOption({
             graphic: [
-                { style: { text: avg + "%" } },
+                { style: kpiStyle },
                 { style: { text: off ? "DISCONNECTED" : "" } }
             ],
             xAxis: { data: this.dataA.map((_, i) => i) },
             series: [sA, sB],
         });
+    }
+
+    static _mix(a, b, t) {
+        var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+        var r = Math.round(((pa >> 16) & 255) * (1 - t) + ((pb >> 16) & 255) * t);
+        var g = Math.round(((pa >> 8) & 255) * (1 - t) + ((pb >> 8) & 255) * t);
+        var bl = Math.round((pa & 255) * (1 - t) + (pb & 255) * t);
+        return "#" + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
     }
 
     resize() {

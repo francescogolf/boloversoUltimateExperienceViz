@@ -23,7 +23,8 @@
 - **W ripetuto**: throughput sale, battito cardiaco accelera, barre salgono, latenza scende
 - **S ripetuto**: throughput scende, battito rallenta, barre scendono, latenza sale
 - **Nessun tasto**: i grafici continuano a oscillare attorno al livello corrente (rumore)
-- L'effetto di W/S è rapido (~5 secondi per stabilizzarsi al nuovo livello)
+- L'effetto di W/S è una curva a S morbida (~2 secondi per stabilizzarsi), senza gradini visibili
+- **W fino al massimo**: al raggiungimento del 100 si attiva l'effetto "100" (vedi 03-charts.md); scendendo con S si spegne
 
 ## Loop di rendering (`app.js`)
 
@@ -40,6 +41,7 @@ requestAnimationFrame(frame)
 │   └── charts[0].update(kpis + jitter)   // trend (ECharts, micro-jitter)
 │
 ├── charts[1].update(kpis)                // ECG (Canvas) — ogni frame
+├── charts[3].update(kpis)                // Brain (Canvas) — ogni frame
 │
 └── requestAnimationFrame(frame)          // prossimo frame
 ```
@@ -97,7 +99,7 @@ Il resize dell'ECG causa un "reset" visivo (il canvas si svuota e il sweep ricom
 
 ## Nota sui KPI condivisi
 
-I 3 grafici attuali usano gli stessi KPI in modi diversi:
+I grafici attuali usano gli stessi KPI in modi diversi:
 - `throughput` → trend line (valore diretto) + bars (÷11)
 - `heartRate` → ECG (frequenza sweep)
 - `efficiency`, `load`, `saturation` → bars (valori diretti)

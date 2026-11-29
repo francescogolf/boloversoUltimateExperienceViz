@@ -39,14 +39,38 @@
 - **`targetChaos`**: 0 (off) o 1 (on), toggle con tasto L
 - **`chaos`**: transizione rapida in ON (speed 0.35, ~3s) e lenta in OFF (speed 0.12, ~10s)
 - **Effetti su KPI**: moltiplicatore rumore `cm = 1 + C × 6` (7x a pieno chaos) + spike casuali su ogni metrica
-- **Effetti visivi**: colori HSL rotanti su tutti i grafici, overlay con confetti/laser/glitch
+- **Effetti visivi**: colori HSL rotanti su tutti i grafici, overlay con confetti/laser/glitch, emoji 🐴 🐱 🐬 💃 🕺 sul cervello
 - Al disattivazione: `targetLevel` resettato a 0.3 (medio-basso)
 
 ## Variabile di controllo: `level`
 
 - **`targetLevel`**: modificato da W (+0.12) e S (-0.12), clampato a [0, 1.0]
-- **`level`**: insegue `targetLevel` con interpolazione esponenziale: `level += (target - level) × 0.18`
-- Convergenza rapida (~10 tick / 5 secondi per raggiungere il 90%)
+- **`level`**: insegue `targetLevel` con una **molla a smorzamento critico** aggiornata a ogni frame in `step(dt)` (`LEVEL_OMEGA = 2.0` rad/s): partenza e arrivo morbidi (curva a S), nessun overshoot, ~2s per stabilizzarsi. Pressioni ripetute si sommano senza scalini.
+- Prima (≤ v1.1) l'interpolazione era fatta solo nel `tick()` ogni 500ms → gradini visibili sul trend.
+
+## Easing per-frame: `step(dt)` e `live()`
+
+`app.js` chiama `engine.step(dt)` a ogni frame: aggiorna `level` (molla), `power`, `chaos` e `peak` (esponenziali con rate in 1/s, convertiti dai vecchi fattori per-tick). Poi fa `Object.assign(kpis, engine.live())` così i chart leggono sempre lo stato smooth corrente anche tra un tick e l'altro.
+
+## Trend continuo: `sampleTrend(dt)`
+
+Il trend non usa più lo snapshot del tick: ogni 50ms `sampleTrend(dt)` calcola `throughputA/B` dal `level` corrente con oscillatori propri che avanzano in funzione del tempo. Gli spike di chaos sono applicati con probabilità `dt/0.5` (stessa frequenza media di prima).
+
+## Oscillazioni periodiche ("wobble")
+
+Per dare movimento, a intervalli casuali tra **6 e 15 secondi** (pausa misurata dalla fine dell'evento precedente) parte un evento di **1.8–3.2 s** con oscillazioni extra, ben visibili, solo su **trend e barre**:
+
+- **Trend** (`sampleTrend`): a `throughputA/B` si somma `_wobTrend("A"|"B")` — sinusoide 0.7–1.5 Hz + armonica, ampiezza 6–13 punti, fase/frequenza diverse per A e B (si muovono in modo indipendente).
+- **Bars** (`tick`): a ogni tick ogni barra riceve un "calcio" casuale `_wobBar()` di ±8–18 punti (latency ×1.8 per compensare la trasformazione della barra).
+- Inviluppo `sin²` (entra ed esce dolcemente), scalato per `power` (spento = nessuna oscillazione).
+- **Non toccati**: `heartRate` (ECG) e `level` (cervello, effetto 100).
+- Scheduling in `_updateWobble()`, chiamato da `step()` a ogni frame. Parametri in testa a `engine.js`: `WOBBLE_GAP_MIN/MAX`, `WOBBLE_DUR_MIN/MAX`, `WOBBLE_TREND_AMP`, `WOBBLE_BARS_AMP`, `WOBBLE_FREQ`.
+
+## Variabile di controllo: `peak` ("raggiunto il 100")
+
+- Isteresi su `level`: si attiva quando `level ≥ 0.97` (e power on), si disattiva sotto `0.92` → niente sfarfallio sulla soglia
+- `peak` (0..1) entra in ~0.5s (rate 4/s) ed esce in ~1.5s (rate 1.5/s)
+- Usato da trend (KPI in basso al centro), bars (palette) ed ECG (cuoricini)
 
 ### Effetto sui grafici
 
@@ -75,7 +99,7 @@ noise(key, amplitude) =
 
 ## Tick rate
 
-`engine.tick()` viene chiamato ogni **500ms** da `app.js`. L'ECG legge `heartRate` dal KPI snapshot più recente ma si aggiorna a ogni frame (60fps) per smoothness.
+`engine.tick()` viene chiamato ogni **500ms** da `app.js` e produce lo snapshot per bars ed ECG (heartRate). L'ECG legge `heartRate` dal KPI snapshot più recente ma si aggiorna a ogni frame (60fps) per smoothness.
 
 ## Estensibilità
 

@@ -1,5 +1,6 @@
 // Animated bar chart — bottom-right panel.
 // 7 bars, gradient #F3B746 → #BE2D1A. Unit: 10⁻³ mg/lt. Chaos-aware.
+// At peak ("reached 100") colors blend to a blue→red palette that shimmers.
 
 export class BarsChart {
     constructor(container) {
@@ -9,6 +10,30 @@ export class BarsChart {
 
     _defaultColors() {
         return ["#f3b746", "#eaa03e", "#e18937", "#d87230", "#cf5b28", "#c64421", "#be2d1a"];
+    }
+
+    // "Reached 100" palette: blue → violet → red (same hues as trend lines & hearts)
+    _peakColors() {
+        return ["#3742fa", "#5a3cf0", "#7d37e0", "#a033c8", "#c331a8", "#e33a85", "#ff4757"];
+    }
+
+    // Blend default → peak palette by p (0..1). At full peak the palette
+    // slowly rotates across the bars (one step per tick) for a shimmer.
+    _blendColors(p) {
+        var def = this._defaultColors();
+        var pk = this._peakColors();
+        var shift = p > 0.5 ? Math.floor(Date.now() / 500) % 7 : 0;
+        return def.map(function(c, i) {
+            return BarsChart._mix(c, pk[(i + shift) % 7], p);
+        });
+    }
+
+    static _mix(a, b, t) {
+        var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+        var r = Math.round(((pa >> 16) & 255) * (1 - t) + ((pb >> 16) & 255) * t);
+        var g = Math.round(((pa >> 8) & 255) * (1 - t) + ((pb >> 8) & 255) * t);
+        var bl = Math.round((pa & 255) * (1 - t) + (pb & 255) * t);
+        return "#" + ((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1);
     }
 
     _chaosColors() {
@@ -79,7 +104,10 @@ export class BarsChart {
     update(kpis) {
         var P = kpis.power ?? 1;
         var chaosOn = (kpis.chaos || 0) > 0.5;
-        var colors = chaosOn ? this._chaosColors() : this._defaultColors();
+        var peak = kpis.peak || 0;
+        var colors = chaosOn ? this._chaosColors()
+                   : peak > 0.02 ? this._blendColors(peak)
+                   : this._defaultColors();
         var vals = [
             kpis.pressure,                     // always high (~60-85)
             kpis.efficiency,                   // mid-high (~35-90)
@@ -93,7 +121,10 @@ export class BarsChart {
             animationDuration: chaosOn ? 100 : 450,
             series: [{
                 data: this._barData(vals, colors, chaosOn),
-                label: { color: chaosOn ? "#fff" : "#888" },
+                label: {
+                    color: chaosOn || peak > 0.5 ? "#fff" : "#888",
+                    fontWeight: peak > 0.5 ? "bold" : "normal",
+                },
             }],
         });
     }
