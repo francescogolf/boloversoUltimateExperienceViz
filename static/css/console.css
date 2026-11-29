@@ -43,6 +43,7 @@ a { color: var(--blue); }
 .badge.t-audio_play, .badge.t-audio_stop { color: var(--green); border-color: #1e8a4c; }
 .badge.t-video_play, .badge.t-video_stop { color: var(--red); border-color: var(--red); }
 .badge.t-image_show, .badge.t-image_hide { color: var(--amber); border-color: #a86a00; }
+.badge.t-bar, .badge.t-bar_release { color: #a259ff; border-color: #a259ff; }
 
 /* ===================== REGIA ===================== */
 body.regia { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
@@ -95,6 +96,16 @@ body.regia { display: flex; flex-direction: column; height: 100vh; overflow: hid
 .card .notes { margin-top: 6px; color: var(--amber); white-space: pre-wrap; font-size: .95em; }
 #now-card { border-color: var(--red); box-shadow: 0 0 10px rgba(255,71,87,.2); }
 #next-card { border-color: var(--blue); box-shadow: 0 0 10px rgba(55,66,250,.25); }
+/* bars panel (regia) */
+#bars-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 6px 0 8px; }
+.bar-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.bar-btn { width: 100%; padding: 6px 0; font-weight: bold; }
+.bar-btn.sel { background: #a259ff; border-color: #a259ff; color: #000; }
+.bar-cell .held { color: var(--dim); font-size: .85em; }
+.bar-cell .held.on { color: #19e3ff; font-weight: bold; }
+#bars-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#bars-ctl input[type=number] { width: 5em; }
+#bars-ctl input[type=range] { flex: 1; min-width: 6em; padding: 0; }
 .media-line { margin: 4px 0; font-size: .9em; }
 .media-line .blocked { color: #ff4757; font-weight: bold; }
 .bar { height: 8px; background: #1a1a1a; border-radius: 4px; overflow: hidden; margin-top: 2px; }
@@ -166,3 +177,6 @@ body.editor { display: flex; flex-direction: column; height: 100vh; overflow: hi
 @media (max-width: 900px) {
     #main, #ed-main { grid-template-columns: 1fr; }
 }
+
+/* sliders/checkboxes in palette (dark UI) */
+input[type=range], input[type=checkbox] { accent-color: #3742fa; }

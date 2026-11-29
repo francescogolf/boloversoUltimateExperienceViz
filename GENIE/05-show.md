@@ -179,9 +179,8 @@ python -m unittest discover -s tests/e2e -t . -v     # E2E
 
 | Suite | File | Test | Copre |
 |-------|------|------|-------|
-| Unit | `tests/unit/state.test.mjs` | 14 | `state.js`: `applyEvent`, `computeState`, `validateShow`, `describeEvent` |
-| Unit | `tests/unit/sequencer.test.mjs` | 22 | `sequencer.js` con engine/audio/video/image finti: load (errori inclusi), next/prev/goto, reload, `mediaUrl` |
-| API | `tests/test_api.py` | 24 | Flask test client su directory temporanee: pagine, `/media` (Range, 404), listing, `GET/PUT /api/show` (corrotto, atomico, `.bak`, warning, 400/413), tutte le regole di validazione |
+| Unit | `tests/unit/state.test.mjs` + `sequencer.test.mjs` | 49 | `state.js` (incl. `bar`/`bar_release`, `audioDrivesMouth`) e `sequencer.js` con engine/audio/video/image finti |
+| API | `tests/test_api.py` | 28 | Flask test client su directory temporanee: pagine, `/media` (Range, 404), listing, `GET/PUT /api/show` (corrotto, atomico, `.bak`, warning, 400/413), tutte le regole di validazione |
 | E2E 01 | `test_01_sequencer.py` | 13 | cursore, frecce, auto-ripetizione ignorata, pressioni rapide, `goto`, `reload` |
 | E2E 02 | `test_02_engine_events.py` | 19 | LEVEL, POWER, CHAOS: valori, peak, reset a 30, interazione con W/S/P/L, undo |
 | E2E 03 | `test_03_audio.py` | 22 | AUDIO play/stop: overlay e replace, volume, loop (anche WAV), max 8 voci, undo per cue, file mancanti/corrotti, fine naturale |
@@ -193,8 +192,11 @@ python -m unittest discover -s tests/e2e -t . -v     # E2E
 | E2E 09 | `test_09_robustness.py` | 14 | show corrotto o malformato, reload fallito, codici API su HTTP, eccezioni e rejection catturate, log capped a 20, `ping`, comando sconosciuto |
 | E2E 10 | `test_10_perf.py` | 10 | budget FPS (`fps.min ≥ 25`) in idle, peak, chaos, chaos al 100, video, immagine, due audio + video, ripresa dopo immagine su chaos, CPU throttle 2× (4× informativo) |
 | E2E 11 | `test_11_soak.py` | 1 | ~60 s di avanti/indietro su show misto: heap e DOM |
+| E2E 12 | `test_12_autoplay_locked.py` | 5 | Chrome con autoplay bloccato: audio in attesa e partenza al clic, video muto poi audio, indicatori |
+| E2E 13 | `test_13_stage_v099.py` | 15 | layout C, nome/versione, KPI gigante semitrasparente, bocca (piatta, attiva, `mouth:false`, fallback senza Web Audio, power off), FPS con bocca + chaos |
+| E2E 14 | `test_14_bars.py` | 24 | barre agganciate (oscillazione, rilascio, rilascia tutte, undo, goto, reload, power, chaos), pannello regia, editor, trend vivace e wobble |
 
-Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264), un server Flask avviato dal test su porta libera con show e media temporanei. Totale E2E: 178 test.
+Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264), un server Flask avviato dal test su porta libera con show e media temporanei. Totale E2E: 222 test.
 
 ## 10. Prestazioni e robustezza
 
@@ -218,3 +220,41 @@ Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264),
 - 60 FPS in tutti gli scenari: idle, level 100, chaos, chaos a 100, video, immagine, due audio + video, ripresa dopo immagine su chaos, incluso chaos con CPU throttle 2×.
 - Soak di 60 s con avanti/indietro continuo su show misto: heap +0.4 MB, DOM stabile.
 - Le misure sono headless: la verifica sul portatile dello show con GPU reale è in INDEX.md (TODO).
+
+---
+
+## 11. v0.99 — "B.A.G.A.I." (contratto delle modifiche)
+
+### 11.1 Layout palco (mockup C)
+CSS Grid 2 colonne (`2fr 1fr`) × 3 righe uguali:
+
+```
+┌──────────────────────────────┬───────────┐
+│                              │  cervello │
+│   trend rosso/blu            ├───────────┤
+│   + KPI gigante semitrasp.   │   ECG     │
+├──────────────────────────────┼───────────┤
+│ bocca audio  (B.A.G.A.I. v0.99 in basso a sx) │  barre  │
+└──────────────────────────────┴───────────┘
+```
+- KPI centrale del trend: molto più grande (≈ 45–55% dell'altezza del pannello), bianco-azzurro semitrasparente (`rgba(235,240,255,0.16)`), centrato, **dietro** le linee. Con `peak` pulsa ancora rosso↔blu (stessa semitrasparenza, un po' più opaco). "DISCONNECTED" resta leggibile sopra.
+- Nome e versione: `B.A.G.A.I.` grande (≈ 28–36 px, ciano `#19e3ff`, letter-spacing ampio) + `v0.99` più piccolo in viola `#a259ff`, in basso a sinistra del box bocca. Costanti in `static/js/version.js` (`APP_NAME`, `APP_VERSION`), usate anche nel `<title>` del palco e nell'intestazione di regia/editor.
+- Palette: rosso `#ff4757` e blu `#3742fa` dominanti (linee trend); accenti futuristici viola `#a259ff` e ciano `#19e3ff` (bocca, nome); bordi pannelli `#1e1e28`.
+
+### 11.2 Bocca audio (`static/js/charts/mouth.js`, `MouthChart`)
+- Canvas. Due linee orizzontali vicine al centro, piatte nel silenzio, come labbra astratte: **sopra** (viola `#a259ff`) la forma d'onda delle **basse** frequenze, **sotto** (ciano `#19e3ff`) quella delle **alte**. Inviluppo che va a zero ai bordi (angoli della bocca), glow leggero.
+- Web Audio: un solo `AudioContext` condiviso (quello già usato per lo sblocco audio in `app.js`). `MouthChart.input` (GainNode) → `BiquadFilter lowpass ~250 Hz` → `AnalyserNode` bassi; `input` → `highpass ~2 kHz` → `AnalyserNode` acuti. Auto-gain separato per ciascuna banda (gli acuti sono deboli). Ogni frame: `getFloatTimeDomainData` (fftSize 1024/2048), disegno decimato (~160 punti).
+- `AudioManager`: ogni voce crea `createMediaElementSource(el)` → `ctx.destination` (deve continuare a suonare normalmente); se la voce ha `mouth: true` collega anche → `mouth.input`. Al rilascio della voce `disconnect()` dei nodi. Se il contesto non esiste o fallisce → l'audio suona come prima senza bocca (mai bloccare l'audio per la bocca).
+- Soglie volutamente basse (gate RMS 0.00025/0.00015, auto-gain con floor 0.004/0.0015): anche tracce molto piane (≈ −45 dBFS, come l'mp3 d'esempio fatto di impulsi radi) muovono le labbra; il silenzio digitale resta piatto.
+- `audio_play.mouth` (bool, **default true**: assente = true; `audioDrivesMouth(ev)` in state.js). Il sequencer lo passa ad `AudioManager.play(..., {mouth})`. Editor: checkbox "anima la bocca" (spuntata di default).
+- Test hook: `__viz.mouth` con `.levelLow`, `.levelHigh` (RMS 0..1 dell'ultimo frame) e `.active` (bool).
+
+### 11.3 Trend più movimentato
+Rumore di fondo più forte e **indipendente dal livello** (anche a livello 0/100 si vede movimento ampio), oscillazioni casuali ("wobble") molto più frequenti: intervallo 2–6 s, durata 1.2–2.5 s; jitter in `app.js` non più proporzionale al livello. Resta tutto scalato da `power` (spento = piatto). Parametri in testa a `engine.js`.
+
+### 11.4 Barre più movimentate + barra impostabile
+- Più rumore per barra e "calci" casuali più frequenti (stesso wobble del trend).
+- Nuovi eventi (state.js): `{"type":"bar","bar":1..7,"value":0..100}` aggancia la barra N (1 = più a sinistra) al livello; `{"type":"bar_release","bar":0..7}` la libera (0 = tutte). Stato di sequenza `state.bars` = array di 7 (`null` = libera). Entrambi tolgono un'immagine visibile (come LEVEL).
+- Engine: `setBarHold(i0, value|null)` (i0 0..6, value 0..100). La barra agganciata **continua a oscillare** attorno al livello scelto (rumore proprio, scalato da power e amplificato in chaos), raggiunge il livello con una transizione morbida (~1.5 s) e torna morbidamente ai valori naturali quando viene rilasciata. Il calcolo dei 7 valori si sposta nell'engine: `kpis.bars` = array di 7 valori 0..100 finali; `bars.js` li disegna.
+- Sequencer: avanti applica le barre cambiate (+ la barra dell'evento), undo/goto/reload applicano tutto `state.bars`.
+- Regia: pannello "Barre" con scelta barra 1..7, slider/numero 0..100, "Imposta", "Rilascia", "Rilascia tutte" → `{type:"cmd",cmd:"bar",bar:1..7,value:0..100|null}` e `{cmd:"bar",bar:0,value:null}` (tutte). È un override live come W/S (non entra in sequenza; un undo ripristina lo stato della sequenza). Lo status espone `engine.barHold` (array di 7, `null` o 0..100).

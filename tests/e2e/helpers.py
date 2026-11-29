@@ -109,16 +109,16 @@ def image_hide(id=None, **kw):
     return dict(id=id or _id("ih"), type="image_hide", **kw)
 
 
-DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "image": None}
+DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "image": None, "bars": [None] * 7}
 
 
 def ref_state(events, cursor):
     """Independent reference model of GENIE/05-show.md section 2 (persistent state)."""
-    s = dict(DEFAULT_STATE)
+    s = dict(DEFAULT_STATE, bars=list(DEFAULT_STATE["bars"]))
     for ev in events[:cursor]:
         t = ev["type"]
         prev = dict(s)
-        if t in ("level", "power", "chaos", "video_play", "image_hide"):
+        if t in ("level", "power", "chaos", "video_play", "image_hide", "bar", "bar_release"):
             s["image"] = None
         if t == "level":
             s["level"] = ev["value"]
@@ -138,6 +138,12 @@ def ref_state(events, cursor):
                 s["chaos"] = False
         elif t == "image_show":
             s["image"] = ev["file"]
+        elif t == "bar":
+            s["bars"] = list(s["bars"]); s["bars"][ev["bar"] - 1] = ev["value"]
+        elif t == "bar_release":
+            s["bars"] = [None] * 7 if ev["bar"] == 0 else list(s["bars"])
+            if ev["bar"]:
+                s["bars"][ev["bar"] - 1] = None
     return s
 
 

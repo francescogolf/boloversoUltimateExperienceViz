@@ -223,6 +223,35 @@ class TestPutInvalid(ApiTestCase):
         self.assert_event_error(ev(id="f", type="image_show", file="a.mp3"))
         self.assert_event_error(ev(id="f", type="video_play", file="a.png"))
 
+    def test_bar_values(self):
+        for kw in (dict(bar=0, value=5), dict(bar=8, value=5), dict(bar=1.5, value=5),
+                   dict(bar=1, value=-1), dict(bar=1, value=101), dict(bar=1, value=50.5),
+                   dict(bar=1, value="5"), dict(bar=1), dict(value=5), dict(bar=True, value=5)):
+            with self.subTest(kw=kw):
+                self.assert_event_error(ev(id="b", type="bar", **kw))
+
+    def test_bar_valid(self):
+        for b, v in ((1, 0), (7, 100), (4, 50)):
+            with self.subTest(b=b, v=v):
+                self.assertEqual(self.put(self.show(ev(id="b", type="bar", bar=b, value=v))).status_code, 200)
+
+    def test_bar_release(self):
+        for b in (-1, 8, 2.5, "1", None):
+            with self.subTest(b=b):
+                self.assert_event_error(ev(id="r", type="bar_release", bar=b))
+        self.assert_event_error(ev(id="r", type="bar_release"))
+        for b in (0, 1, 7):
+            with self.subTest(b=b):
+                self.assertEqual(self.put(self.show(ev(id="r", type="bar_release", bar=b))).status_code, 200)
+
+    def test_audio_mouth(self):
+        for v in ("no", 0, 1, None, "true"):
+            with self.subTest(v=v):
+                self.assert_event_error(ev(id="a", type="audio_play", file="a.mp3", mouth=v))
+        for v in (True, False):
+            with self.subTest(v=v):
+                self.assertEqual(self.put(self.show(ev(id="a", type="audio_play", file="a.mp3", mouth=v))).status_code, 200)
+
     def test_error_index_on_later_event(self):
         r = self.put(self.show(ev(id="ok", type="audio_stop"), ev(id="bad", type="level", value=0)))
         self.assertEqual(r.get_json()["errors"][0]["index"], 1)

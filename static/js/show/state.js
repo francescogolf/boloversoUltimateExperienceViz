@@ -23,7 +23,12 @@ export const EVENT_TYPES = {
     video_stop: { label: "VIDEO ■",     kind: null },
     image_show: { label: "IMMAGINE",         kind: "image" },
     image_hide: { label: "NASCONDI IMMAGINE", kind: null },
+    bar:        { label: "BARRA",            kind: null },
+    bar_release:{ label: "RILASCIA BARRA",   kind: null },
 };
+
+// Bars chart: 7 bars, numbered 1..7 left to right in UI and events.
+export const BAR_COUNT = 7;
 
 // Matches the engine's start-up state (engine.js: level 0.5, power on, chaos off).
 export const DEFAULT_STATE = Object.freeze({
@@ -31,6 +36,8 @@ export const DEFAULT_STATE = Object.freeze({
     power: true,
     chaos: false,
     image: null,     // file name of the image currently covering the stage
+    // per-bar hold level (0..100) or null = bar free. Index 0 = bar 1.
+    bars: Object.freeze([null, null, null, null, null, null, null]),
 });
 
 // Level the engine falls back to after POWER ON (from off) / CHAOS OFF (from on),
@@ -38,7 +45,7 @@ export const DEFAULT_STATE = Object.freeze({
 export const RESET_LEVEL = 30;
 
 // Events that remove a visible image (audio events and video_stop do not).
-const CLEARS_IMAGE = new Set(["level", "power", "chaos", "video_play", "image_hide"]);
+const CLEARS_IMAGE = new Set(["level", "power", "chaos", "video_play", "image_hide", "bar", "bar_release"]);
 
 export function kindOf(file) {
     if (typeof file !== "string") return null;
@@ -77,6 +84,16 @@ export function applyEvent(state, ev) {
         case "image_show":
             if (typeof ev.file === "string" && ev.file) s.image = ev.file;
             break;
+        case "bar":
+            if (isBarIndex(ev.bar) && Number.isFinite(ev.value)) {
+                s.bars = state.bars.slice();
+                s.bars[ev.bar - 1] = Math.max(0, Math.min(100, Math.round(ev.value)));
+            }
+            break;
+        case "bar_release":
+            if (ev.bar === 0) s.bars = DEFAULT_STATE.bars.slice();
+            else if (isBarIndex(ev.bar)) { s.bars = state.bars.slice(); s.bars[ev.bar - 1] = null; }
+            break;
         default:
             break;
     }
@@ -85,11 +102,20 @@ export function applyEvent(state, ev) {
 
 // State after executing events[0 .. cursor).
 export function computeState(events, cursor) {
-    let s = { ...DEFAULT_STATE };
+    let s = { ...DEFAULT_STATE, bars: DEFAULT_STATE.bars.slice() };
     if (!Array.isArray(events)) return s;
     const n = Math.max(0, Math.min(cursor | 0, events.length));
     for (let i = 0; i < n; i++) s = applyEvent(s, events[i]);
     return s;
+}
+
+function isBarIndex(b) {
+    return Number.isInteger(b) && b >= 1 && b <= BAR_COUNT;
+}
+
+// true unless explicitly false: does this audio_play drive the "mouth" chart?
+export function audioDrivesMouth(ev) {
+    return !(ev && ev.mouth === false);
 }
 
 export function clampLevel(v) {
@@ -106,7 +132,9 @@ export function describeEvent(ev) {
         case "chaos": return t + " " + (ev.on ? "ON" : "OFF");
         case "audio_play":
             return t + " " + ev.file + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") +
-                (ev.loop ? ", loop" : "") + ")";
+                (ev.loop ? ", loop" : "") + (ev.mouth === false ? ", senza bocca" : "") + ")";
+        case "bar": return t + " " + ev.bar + " → " + ev.value;
+        case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : t + " " + ev.bar;
         case "video_play":
         case "image_show": return t + " " + ev.file;
         default: return t;
@@ -139,6 +167,15 @@ export function validateEvent(ev) {
         if (ev.mode !== undefined && ev.mode !== "overlay" && ev.mode !== "replace")
             errs.push("mode deve essere overlay o replace");
         if (ev.loop !== undefined && typeof ev.loop !== "boolean") errs.push("loop deve essere true/false");
+        if (ev.mouth !== undefined && typeof ev.mouth !== "boolean") errs.push("mouth deve essere true/false");
+    }
+    if (ev.type === "bar") {
+        if (!isBarIndex(ev.bar)) errs.push("bar deve essere un intero 1..7");
+        if (!Number.isInteger(ev.value) || ev.value < 0 || ev.value > 100)
+            errs.push("value deve essere un intero 0..100");
+    }
+    if (ev.type === "bar_release") {
+        if (!(ev.bar === 0 || isBarIndex(ev.bar))) errs.push("bar deve essere 0 (tutte) o 1..7");
     }
     if (ev.type === "audio_play" || ev.type === "video_play") {
         if (ev.volume !== undefined &&

@@ -2,7 +2,7 @@
 // to engine/image and launches media. Semantics: GENIE/05-show.md §2.
 // No DOM access at import time (importable in Node for unit tests).
 
-import { applyEvent, computeState, DEFAULT_STATE } from "./state.js";
+import { applyEvent, computeState, audioDrivesMouth, DEFAULT_STATE } from "./state.js";
 
 export function mediaUrl(file) {
     return "/media/" + encodeURIComponent(file);
@@ -72,6 +72,13 @@ export class Sequencer {
             if (newS.level !== prevS.level || t === "level") e.setLevel(newS.level / 100);
             if (newS.power !== prevS.power || t === "power") e.setPower(newS.power);
             if (newS.chaos !== prevS.chaos || t === "chaos") e.setChaos(newS.chaos);
+            if (typeof e.setBarHold === "function") {
+                for (var i = 0; i < newS.bars.length; i++) {
+                    var isEvBar = (t === "bar" && ev.bar === i + 1) ||
+                                  (t === "bar_release" && (ev.bar === 0 || ev.bar === i + 1));
+                    if (newS.bars[i] !== prevS.bars[i] || isEvBar) e.setBarHold(i, newS.bars[i]);
+                }
+            }
         } catch (err) { this._err("engine: " + (err && err.message || err), ev && ev.id); }
         this._alignImage(newS.image, ev && ev.id);
         this._media(ev);
@@ -127,6 +134,9 @@ export class Sequencer {
             this.engine.setLevel(s.level / 100);
             this.engine.setPower(s.power);
             this.engine.setChaos(s.chaos);
+            if (typeof this.engine.setBarHold === "function") {
+                for (var i = 0; i < s.bars.length; i++) this.engine.setBarHold(i, s.bars[i]);
+            }
         } catch (err) { this._err("engine: " + (err && err.message || err), null); }
         this._alignImage(s.image);
     }
@@ -154,6 +164,7 @@ export class Sequencer {
                         volume: ev.volume === undefined ? 1 : ev.volume,
                         loop: !!ev.loop,
                         file: ev.file,
+                        mouth: audioDrivesMouth(ev),
                     });
                     break;
                 case "audio_stop":

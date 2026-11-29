@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
     DEFAULT_STATE, RESET_LEVEL, applyEvent, computeState, clampLevel,
-    describeEvent, validateEvent, validateShow, kindOf, newEventId, EVENT_TYPES,
+    describeEvent, validateEvent, validateShow, kindOf, newEventId, EVENT_TYPES, audioDrivesMouth,
 } from "../../static/js/show/state.js";
 
+const NOBARS = [null, null, null, null, null, null, null];
 const S = (o = {}) => ({ ...DEFAULT_STATE, ...o });
 
 test("defaults", () => {
-    assert.deepEqual(DEFAULT_STATE, { level: 50, power: true, chaos: false, image: null });
+    assert.deepEqual(DEFAULT_STATE, { level: 50, power: true, chaos: false, image: null, bars: NOBARS });
     assert.deepEqual(computeState([], 0), DEFAULT_STATE);
     assert.ok(Object.isFrozen(DEFAULT_STATE));
 });
@@ -204,4 +205,100 @@ test("newEventId", () => {
     const a = newEventId(), b = newEventId();
     assert.match(a, /^c_[a-z0-9]+$/);
     assert.notEqual(a, b);
+});
+
+test("bar: set, overwrite, clamp/round, immutability", () => {
+    const s = S();
+    const a = applyEvent(s, { type: "bar", bar: 3, value: 70 });
+    assert.deepEqual(a.bars, [null, null, 70, null, null, null, null]);
+    assert.deepEqual(s.bars, NOBARS);
+    const b = applyEvent(a, { type: "bar", bar: 3, value: 20 });
+    assert.equal(b.bars[2], 20);
+    assert.equal(a.bars[2], 70);
+    assert.equal(applyEvent(S(), { type: "bar", bar: 1, value: 0 }).bars[0], 0);
+    assert.equal(applyEvent(S(), { type: "bar", bar: 7, value: 100 }).bars[6], 100);
+    assert.equal(applyEvent(S(), { type: "bar", bar: 2, value: 55.6 }).bars[1], 56);
+    assert.equal(applyEvent(S(), { type: "bar", bar: 2, value: 500 }).bars[1], 100);
+    assert.equal(applyEvent(S(), { type: "bar", bar: 2, value: -9 }).bars[1], 0);
+    assert.equal(a.level, 50);
+});
+
+test("bar_release: one, all (bar 0)", () => {
+    let s = applyEvent(S(), { type: "bar", bar: 1, value: 10 });
+    s = applyEvent(s, { type: "bar", bar: 5, value: 90 });
+    const one = applyEvent(s, { type: "bar_release", bar: 1 });
+    assert.deepEqual(one.bars, [null, null, null, null, 90, null, null]);
+    assert.equal(s.bars[0], 10);
+    const all = applyEvent(s, { type: "bar_release", bar: 0 });
+    assert.deepEqual(all.bars, NOBARS);
+    assert.deepEqual(applyEvent(S(), { type: "bar_release", bar: 4 }).bars, NOBARS);
+});
+
+test("bar / bar_release clear the image", () => {
+    const withImg = S({ image: "a.png" });
+    assert.equal(applyEvent(withImg, { type: "bar", bar: 1, value: 5 }).image, null);
+    assert.equal(applyEvent(withImg, { type: "bar_release", bar: 0 }).image, null);
+    assert.equal(applyEvent(withImg, { type: "audio_stop" }).image, "a.png");
+});
+
+test("applyEvent ignores invalid bar / bar_release", () => {
+    const base = S({ bars: [1, null, null, null, null, null, null] });
+    for (const ev of [
+        { type: "bar", bar: 0, value: 5 }, { type: "bar", bar: 8, value: 5 },
+        { type: "bar", bar: 1.5, value: 5 }, { type: "bar", bar: "2", value: 5 },
+        { type: "bar", bar: 2 }, { type: "bar", bar: 2, value: "x" }, { type: "bar", bar: 2, value: NaN },
+        { type: "bar_release", bar: -1 }, { type: "bar_release", bar: 8 }, { type: "bar_release" },
+    ]) {
+        assert.deepEqual(applyEvent(base, ev).bars, base.bars, JSON.stringify(ev));
+    }
+});
+
+test("computeState with bars", () => {
+    const evs = [
+        { type: "bar", bar: 2, value: 40 },
+        { type: "bar", bar: 6, value: 60 },
+        { type: "bar_release", bar: 2 },
+    ];
+    assert.deepEqual(computeState(evs, 0).bars, NOBARS);
+    assert.deepEqual(computeState(evs, 2).bars, [null, 40, null, null, null, 60, null]);
+    assert.deepEqual(computeState(evs, 3).bars, [null, null, null, null, null, 60, null]);
+    computeState(evs, 3).bars[0] = 5;
+    assert.deepEqual(computeState([], 0).bars, NOBARS);
+});
+
+test("validateEvent: bar / bar_release / mouth", () => {
+    assert.deepEqual(validateEvent({ id: "a", type: "bar", bar: 1, value: 0 }), []);
+    assert.deepEqual(validateEvent({ id: "a", type: "bar", bar: 7, value: 100 }), []);
+    for (const bad of [
+        { bar: 0, value: 5 }, { bar: 8, value: 5 }, { bar: 1.5, value: 5 }, { value: 5 },
+        { bar: 1, value: -1 }, { bar: 1, value: 101 }, { bar: 1, value: 50.5 }, { bar: 1 }, { bar: 1, value: "5" },
+    ]) {
+        assert.ok(validateEvent({ id: "a", type: "bar", ...bad }).length > 0, JSON.stringify(bad));
+    }
+    assert.deepEqual(validateEvent({ id: "a", type: "bar_release", bar: 0 }), []);
+    assert.deepEqual(validateEvent({ id: "a", type: "bar_release", bar: 7 }), []);
+    for (const bad of [{ bar: -1 }, { bar: 8 }, {}, { bar: "1" }, { bar: 2.5 }]) {
+        assert.ok(validateEvent({ id: "a", type: "bar_release", ...bad }).length > 0, JSON.stringify(bad));
+    }
+    const au = { id: "a", type: "audio_play", file: "x.mp3" };
+    assert.deepEqual(validateEvent({ ...au, mouth: false }), []);
+    assert.deepEqual(validateEvent({ ...au, mouth: true }), []);
+    assert.ok(validateEvent({ ...au, mouth: "no" }).length > 0);
+    assert.ok(validateEvent({ ...au, mouth: 0 }).length > 0);
+});
+
+test("describeEvent: bar / bar_release / mouth", () => {
+    assert.match(describeEvent({ type: "bar", bar: 3, value: 80 }), /BARRA 3/);
+    assert.match(describeEvent({ type: "bar", bar: 3, value: 80 }), /80/);
+    assert.match(describeEvent({ type: "bar_release", bar: 4 }), /RILASCIA BARRA 4/);
+    assert.match(describeEvent({ type: "bar_release", bar: 0 }), /TUTTE/);
+    assert.match(describeEvent({ type: "audio_play", file: "a.mp3", mouth: false }), /senza bocca/);
+    assert.doesNotMatch(describeEvent({ type: "audio_play", file: "a.mp3" }), /bocca/);
+});
+
+test("audioDrivesMouth", () => {
+    assert.equal(audioDrivesMouth({ type: "audio_play" }), true);
+    assert.equal(audioDrivesMouth({ type: "audio_play", mouth: true }), true);
+    assert.equal(audioDrivesMouth({ type: "audio_play", mouth: false }), false);
+    assert.equal(audioDrivesMouth(null), true);
 });

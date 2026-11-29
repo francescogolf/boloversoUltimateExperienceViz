@@ -12,6 +12,28 @@ export class AudioManager {
         this.voices = [];                 // [{cueId, file, el, loop}]
         this.onError = (opts && opts.onError) || function () {};
         this.onChange = (opts && opts.onChange) || function () {};
+        // Web Audio (optional): every voice is routed element -> destination (and -> mouthInput).
+        this.audioCtx = (opts && opts.audioCtx) || null;
+        this.mouthInput = (opts && opts.mouthInput) || null;
+    }
+
+    // Route the element through Web Audio. On ANY failure the element keeps plain playback
+    // (createMediaElementSource only takes over the element once it succeeds).
+    _wire(v, mouth) {
+        var ctx = this.audioCtx;
+        if (!ctx) return;
+        var src = null;
+        try {
+            src = ctx.createMediaElementSource(v.el);
+            src.connect(ctx.destination);
+            v.src = src;
+            if (mouth && this.mouthInput) src.connect(this.mouthInput);
+        } catch (err) {
+            if (src && !v.src) {
+                // routed but not connected to the destination: reconnect, never go silent
+                try { src.connect(ctx.destination); v.src = src; } catch (e2) { /* ignore */ }
+            }
+        }
     }
 
     // opts: {mode:'overlay'|'replace', volume:0..1, loop:bool, file}
@@ -28,6 +50,7 @@ export class AudioManager {
                 el: el,
                 loop: !!opts.loop,
                 blocked: false,           // play() refused by the autoplay policy
+                src: null,                // MediaElementAudioSourceNode (Web Audio) or null
             };
             var vol = Number(opts.volume);
             el.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 1;
@@ -39,6 +62,7 @@ export class AudioManager {
                 this._remove(v);
                 this.onError("audio error: " + v.file + (code ? " (code " + code + ")" : ""), cueId);
             });
+            this._wire(v, opts.mouth !== false);
             el.src = url;
             this.voices.push(v);
             this._start(v);
@@ -52,6 +76,11 @@ export class AudioManager {
     // (NotAllowedError) the voice is KEPT as blocked and starts at the first
     // click/key on the stage (resumeBlocked). Other failures remove the voice.
     _start(v) {
+        var ctx = this.audioCtx;
+        if (v.src && ctx && ctx.state === "suspended") {
+            // a routed element is silent while the context is suspended: try to resume it
+            try { var rp = ctx.resume(); if (rp && rp.catch) rp.catch(function () {}); } catch (e) { /* ignore */ }
+        }
         var p;
         try { p = v.el.play(); } catch (err) { p = Promise.reject(err); }
         if (!p || typeof p.catch !== "function") return;
@@ -90,6 +119,10 @@ export class AudioManager {
     _remove(v) {
         var i = this.voices.indexOf(v);
         if (i >= 0) this.voices.splice(i, 1);
+        if (v.src) {
+            try { v.src.disconnect(); } catch (e) { /* ignore */ }
+            v.src = null;
+        }
         release(v.el);
     }
 

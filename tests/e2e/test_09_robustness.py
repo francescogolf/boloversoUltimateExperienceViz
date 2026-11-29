@@ -18,7 +18,7 @@ class TestShowLoadFailures(E2EBase):
         self.assertEqual(p.evaluate("__viz.status().showError"), err)
         # dashboard still alive
         self.wait(p, "__viz.fps.fps > 20", 6000)
-        self.assertEqual(p.evaluate("__viz.charts.length"), 4)
+        self.assertEqual(p.evaluate("__viz.charts.length"), 5)   # trend, ECG, bars, brain, mouth
         self.assertTrue(p.evaluate("""() => ['trend', 'ecg', 'bars', 'brain'].every(n =>
             document.querySelector('#' + n + '-container canvas, #' + n + '-container svg'))"""))
         self.assertTrue(p.evaluate("""() => { const c = document.querySelector('#trend-container');
@@ -169,7 +169,7 @@ class TestErrorCapture(E2EBase):
         self.assertEqual(s["type"], "status")
         self.assertEqual((s["cursor"], s["total"], s["title"]), (1, 2, "Test"))
         self.assertEqual(s["state"], {"level": 80, "power": True, "chaos": False, "image": None})
-        self.assertEqual(set(s["engine"]), {"level", "power", "chaos", "peak"})
+        self.assertEqual(set(s["engine"]), {"level", "power", "chaos", "peak", "barHold"})
         self.assertEqual(s["audio"], [])
         self.assertIsNone(s["video"])
         self.assertIsNone(s["showError"])

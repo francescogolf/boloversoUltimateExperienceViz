@@ -108,14 +108,15 @@ export class BarsChart {
         var colors = chaosOn ? this._chaosColors()
                    : peak > 0.02 ? this._blendColors(peak)
                    : this._defaultColors();
-        var vals = [
-            kpis.pressure,                     // always high (~60-85)
-            kpis.efficiency,                   // mid-high (~35-90)
-            kpis.throughputA,                  // follows trend (0-100)
-            kpis.load,                         // mid (~20-85)
-            100 * P - kpis.latency / 1.8,      // inverse (~8-86)
-            kpis.saturation,                   // variable (~15-90)
-            kpis.flowRate,                     // very variable (~8-83)
+        // the engine computes the 7 values (v0.99); old mapping as fallback
+        var vals = Array.isArray(kpis.bars) && kpis.bars.length === 7 ? kpis.bars : [
+            kpis.pressure,
+            kpis.efficiency,
+            kpis.throughputA,
+            kpis.load,
+            100 * P - kpis.latency / 1.8,
+            kpis.saturation,
+            kpis.flowRate,
         ];
         this.chart.setOption({
             animationDuration: chaosOn ? 100 : 450,
