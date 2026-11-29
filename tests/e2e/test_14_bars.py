@@ -251,14 +251,20 @@ class TestBars(E2EBase):
             data = stage.evaluate("__viz.charts[0].%s.slice(-120)" % key)   # last ~6 s
             self.assertGreaterEqual(len(data), 100)
             sd = statistics.pstdev(data)
-            self.assertGreater(sd, 6, "%s: deviazione standard troppo bassa (%.2f)" % (key, sd))
+            # v0.99b: mirrored lines around m=50, |A - m| <= 8, but still moving
+            self.assertGreater(sd, 1.5, "%s: deviazione standard troppo bassa (%.2f)" % (key, sd))
+            self.assertLess(sd, 8, "%s: troppo variabile (%.2f)" % (key, sd))
+            for v in data:
+                self.assertLessEqual(abs(v - 50), 8.01, "%s fuori da +-8: %s" % (key, v))
 
     def test_trend_moves_also_at_extreme_levels(self):
         stage = self.open_stage([level(100)])
         self.right(stage)
+        self.wait(stage, "__viz.engine.level > 0.997", 12000)   # spring settled
         stage.wait_for_timeout(5500)
         data = stage.evaluate("__viz.charts[0].dataA.slice(-100)")
-        self.assertGreater(max(data) - min(data), 8, "a livello 100 il trend deve muoversi")
+        self.assertGreater(max(data) - min(data), 3,"a livello 100 il trend deve muoversi")
+        self.assertLessEqual(max(abs(v - 100) for v in data), 8.01)
 
     def test_trend_flat_when_power_off(self):
         stage = self.open_stage([power(False)])
