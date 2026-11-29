@@ -100,7 +100,8 @@ function describe(ev) {
         case "audio_play": return m.label + " " + (ev.file || "(nessun file)") + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") + (ev.loop ? ", loop" : "") + ")";
         case "bar": return m.label + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : m.label + " " + ev.bar;
-        case "video_play": return m.label + " " + (ev.file || "(nessun file)") + (ev.muted ? " (muto)" : "");
+        case "video_play": return m.label + " " + (ev.file || "(nessun file)") + (ev.muted ? " (muto)" : "") +
+            (ev.end === "hold" ? " (resta nero)" : "");
         case "image_show": return m.label + " " + (ev.file || "(nessun file)");
         default: return m.label;
     }
@@ -261,6 +262,12 @@ function renderForm() {
         vcb.addEventListener("change", () => edit((e) => { if (vcb.checked) e.muted = true; else delete e.muted; }));
         vlab.appendChild(vcb); vlab.appendChild(document.createTextNode(" senza audio (l'audio in corso resta in sottofondo)"));
         form.appendChild(field("AUDIO DEL VIDEO", vlab));
+        const vend = el("select"); tid(vend, "f-video-end");
+        vend.appendChild(new Option("Si chiude e torna ai KPI", "close"));
+        vend.appendChild(new Option("Resta lo schermo nero (attende la prossima azione)", "hold"));
+        vend.value = ev.end === "hold" ? "hold" : "close";
+        vend.addEventListener("change", () => edit((e) => { if (vend.value === "hold") e.end = "hold"; else delete e.end; }));
+        form.appendChild(field("AL TERMINE DEL VIDEO", vend));
     }
     if (kind === "audio" || kind === "image") {
         const box = el("div", "field preview"); box.id = "preview-box";

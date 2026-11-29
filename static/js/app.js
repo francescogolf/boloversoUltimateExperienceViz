@@ -1,6 +1,7 @@
 import { KPIEngine }  from "./engine.js";
 import { TrendChart } from "./charts/trend.js";
 import { ECGChart }   from "./charts/ecg.js";
+import { HeartsLayer } from "./charts/hearts.js";
 import { BarsChart }  from "./charts/bars.js";
 import { BrainChart } from "./charts/brain.js";
 import { BagaiChart } from "./charts/bagai.js";
@@ -35,6 +36,9 @@ var charts = [
     new BrainChart(document.getElementById("brain-container")),
     bagai, towers, hrTile, bpTile,
 ];
+// hearts at 100 over the whole bottom row; the ECG R-peaks trigger the bursts
+var hearts = new HeartsLayer(document.getElementById("hearts-layer"));
+charts[1].onBeat = function() { hearts.beat(); };
 
 /* ---------------- errors (last 20) ---------------- */
 var errors = [];
@@ -153,7 +157,7 @@ setInterval(function() { checkAudio(); sendStatusNow(); }, STATUS_EVERY_MS);
 /* ---------------- window.__viz ---------------- */
 var readyPromise = seq.load().then(function() { fps.reset(); requestStatus(); });
 window.__viz = {
-    engine: engine, charts: charts, bagai: bagai, towers: towers, vitals: { hr: hrTile, bp: bpTile },
+    engine: engine, charts: charts, hearts: hearts, bagai: bagai, towers: towers, vitals: { hr: hrTile, bp: bpTile },
     seq: seq, audio: audio, video: video, image: image, fps: fps,
     errors: errors,
     status: buildStatus,
@@ -256,6 +260,7 @@ function frame(ts) {
                     needResize = false;
                     charts.forEach(function(c) { c.resize(); });
                     overlay.resize();
+                    hearts.resize();
                 }
             }
             requestStatus();
@@ -302,6 +307,7 @@ function frame(ts) {
             towers.update(kpis);
             hrTile.update(kpis);
             bpTile.update(kpis);
+            hearts.update(kpis);
             overlay.update(kpis);
         }
     } catch (err) {
@@ -316,4 +322,5 @@ window.addEventListener("resize", function() {
     if (renderPaused) { needResize = true; return; }
     charts.forEach(function(c) { c.resize(); });
     overlay.resize();
+    hearts.resize();
 });

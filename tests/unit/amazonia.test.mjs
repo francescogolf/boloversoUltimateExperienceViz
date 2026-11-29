@@ -106,7 +106,7 @@ test("sequencer: video muted option is passed to the player", async () => {
                            { id: "w", type: "video_play", file: "w.mkv" }]);
     f.seq.next(); f.seq.next();
     assert.deepEqual(f.calls.filter((c) => c[0] === "video.play"),
-                     [["video.play", "v", { muted: true }], ["video.play", "w", { muted: false }]]);
+                     [["video.play", "v", { muted: true, hold: false }], ["video.play", "w", { muted: false, hold: false }]]);
 });
 
 test("engine: amazonia raises bars, lowers pressure, keeps heart rate, no wobble on trend", () => {

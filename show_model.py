@@ -75,6 +75,8 @@ def validate_event(ev):
             errs.append("mouth deve essere true/false")
     if t == "video_play" and "muted" in ev and not isinstance(ev["muted"], bool):
         errs.append("muted deve essere true/false")
+    if t == "video_play" and "end" in ev and ev["end"] not in ("close", "hold"):
+        errs.append("end deve essere close o hold")
     if t == "bar":
         b, v = ev.get("bar"), ev.get("value")
         if not _is_int(b) or not (1 <= b <= BAR_COUNT):

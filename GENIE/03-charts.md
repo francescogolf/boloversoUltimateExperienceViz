@@ -38,7 +38,7 @@ Layout (vedi 01-architettura.md): trend in alto a tutta larghezza (60% altezza);
 
 ## 2. ECG Sweep (`charts/ecg.js`)
 
-**Tecnologia**: HTML5 Canvas (rendering diretto), canvas separato per i cuoricini
+**Tecnologia**: HTML5 Canvas (rendering diretto) (da v0.99e i cuoricini sono in `hearts.js`, sopra tutta la fila in basso: [05-show.md §16.1](05-show.md))
 **Posizione**: in basso a sinistra (40% altezza × 1/3 larghezza)
 **KPI**: `heartRate` (controlla la frequenza dei picchi, NON l'altezza)
 **Cadenza aggiornamento**: ogni frame (rAF)
@@ -79,7 +79,7 @@ Fase    Componente    Valore
 - Decadimento da 100% a ~5% in ~75 frame (~1.3 s a 60 fps)
 
 ### Cuoricini (solo con `peak > 0.3`)
-- Ogni picco R emette 2–4 cuoricini dal punto del cursore; in più cuoricini ambientali che salgono dal basso (probabilità `0.12 × peak` per frame).
+- (fino a v0.99d) Ogni picco R emette 2–4 cuoricini dal punto del cursore; in più cuoricini ambientali che salgono dal basso (probabilità `0.12 × peak` per frame).
 - Colori alternati `#ff4757` / `#4d6bff`, salgono ondeggiando, svaniscono in 2.2–3.8 s.
 - Max 90 cuoricini. Power off li azzera.
 - Disegnati su `this.layer` (canvas sovrapposto, ripulito a ogni frame).

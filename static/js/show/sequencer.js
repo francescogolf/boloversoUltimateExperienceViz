@@ -195,7 +195,7 @@ export class Sequencer {
                     this._videoCue = ev.id;
                     // muted: the video's own sound is off, audio already playing continues
                     this.video.play(ev.id, mediaUrl(ev.file), ev.file, ev.volume === undefined ? 1 : ev.volume,
-                                    { muted: ev.muted === true });
+                                    { muted: ev.muted === true, hold: ev.end === "hold" });
                     break;
                 case "disconnect":
                 case "video_stop":

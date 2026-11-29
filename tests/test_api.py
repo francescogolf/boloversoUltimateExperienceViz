@@ -277,6 +277,11 @@ class TestPutInvalid(ApiTestCase):
             with self.subTest(muted=v):
                 self.assert_event_error(ev(id="v", type="video_play", file="v.mkv", muted=v))
         self.assert_event_error(ev(id="a", type="amazonia"))
+        for v in ("stay", 1, True, None):
+            with self.subTest(end=v):
+                self.assert_event_error(ev(id="v", type="video_play", file="v.mkv", end=v))
+        for v in ("close", "hold"):
+            self.assertEqual(self.put(self.show(ev(id="v", type="video_play", file="v.mkv", end=v))).status_code, 200)
 
     def test_error_index_on_later_event(self):
         r = self.put(self.show(ev(id="ok", type="audio_stop"), ev(id="bad", type="level", value=0)))

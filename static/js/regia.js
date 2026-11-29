@@ -227,7 +227,7 @@ function renderMedia(s) {
 
     const v = s.video;
     const vBox = $("media-video");
-    const vKey = v ? v.cueId + ":" + v.file + ":" + !!v.muted + ":" + !!v.silent : "";
+    const vKey = v ? v.cueId + ":" + v.file + ":" + !!v.muted + ":" + !!v.silent + ":" + !!v.ended : "";
     if (cache.vKey !== vKey) {
         cache.vKey = vKey;
         vBox.textContent = "";
@@ -235,7 +235,8 @@ function renderMedia(s) {
         else {
             const line = el("div", "media-line");
             line.appendChild(el("span", v.muted ? "blocked" : "", "VIDEO " + v.file +
-                (v.muted ? " — SENZA AUDIO: clicca sul palco" : "") + (v.silent ? " (muto)" : "") + " "));
+                (v.muted ? " — SENZA AUDIO: clicca sul palco" : "") + (v.silent ? " (muto)" : "") +
+                (v.ended ? " — FINITO: schermo nero, in attesa" : "") + " "));
             line.appendChild(el("span", "tm"));
             const bar = el("div", "bar"); bar.appendChild(el("i"));
             line.appendChild(bar);

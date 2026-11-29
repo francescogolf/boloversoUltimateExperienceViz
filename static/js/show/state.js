@@ -168,7 +168,8 @@ export function describeEvent(ev) {
                 (ev.loop ? ", loop" : "") + (ev.mouth === false ? ", senza bocca" : "") + ")";
         case "bar": return t + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : t + " " + ev.bar;
-        case "video_play": return t + " " + ev.file + (ev.muted ? " (muto)" : "");
+        case "video_play": return t + " " + ev.file + (ev.muted ? " (muto)" : "") +
+            (ev.end === "hold" ? " (resta nero)" : "");
         case "image_show": return t + " " + ev.file;
         default: return t;
     }
@@ -205,6 +206,8 @@ export function validateEvent(ev) {
     }
     if (ev.type === "video_play" && ev.muted !== undefined && typeof ev.muted !== "boolean")
         errs.push("muted deve essere true/false");
+    if (ev.type === "video_play" && ev.end !== undefined && ev.end !== "close" && ev.end !== "hold")
+        errs.push("end deve essere close o hold");
     if (ev.type === "bar") {
         if (!isBarIndex(ev.bar)) errs.push("bar deve essere un intero 1..7");
         if (!Number.isInteger(ev.value) || ev.value < 0 || ev.value > 100)
