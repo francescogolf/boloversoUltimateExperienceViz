@@ -2,31 +2,60 @@
 //   HeartRateTile  big red number + "bpm" + a dot blinking at the beat frequency
 //   PressureTile   big blue "SIS/DIA" + "mmHg"
 // Values are refreshed slowly (HR >= 1.5 s, pressure >= 2 s) so they stay readable.
+// Amazzonia (v0.99g): red -> light green, blue -> deep green (same greens as the trend),
+// blended with kpis.amazon.
 
 const RED = "#ff3b4a", BLUE = "#4d7dff";
+const GREEN_LIGHT = "#5dff7a", GREEN_DEEP = "#0fa968";
+
+export function mixHex(a, b, t) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const ch = (s) => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
+    return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
 const HR_EVERY_MS = 1500;
 const BP_EVERY_MS = 2000;
 
 class Tile {
-    constructor(container, color, unit) {
+    constructor(container, color, green, unit) {
         this.container = container;
-        this.color = color;
+        this.base = color;
+        this.green = green;
+        this.color = color;           // current colour (test hook)
+        this._am = 0;
         const root = document.createElement("div");
         root.style.cssText = "position:absolute;inset:0;display:flex;flex-direction:column;" +
             "align-items:center;justify-content:center;font-family:monospace;font-weight:bold;" +
             "user-select:none;pointer-events:none;line-height:1";
         this.num = document.createElement("div");
         this.num.className = "tile-num";
-        this.num.style.cssText = "color:" + color + ";white-space:nowrap;text-shadow:0 0 14px " + color + "66";
+        this.num.style.cssText = "white-space:nowrap";
         this.unit = document.createElement("div");
         this.unit.textContent = unit;
-        this.unit.style.cssText = "color:" + color + ";opacity:0.75;letter-spacing:2px;margin-top:4px";
+        this.unit.style.cssText = "opacity:0.75;letter-spacing:2px;margin-top:4px";
         root.appendChild(this.num);
         root.appendChild(this.unit);
         container.appendChild(root);
         this.root = root;
         this.text = "";
         this._dim = -1;
+        this._paint(color);
+    }
+
+    _paint(c) {
+        this.color = c;
+        this.num.style.color = c;
+        this.num.style.textShadow = "0 0 14px " + c + "66";
+        this.unit.style.color = c;
+    }
+
+    // Amazzonia blend, quantised so the DOM is touched only on real changes
+    _setAmazon(am) {
+        const q = Math.round(Math.max(0, Math.min(1, am || 0)) * 40);
+        if (q === this._am) return false;
+        this._am = q;
+        this._paint(mixHex(this.base, this.green, q / 40));
+        return true;
     }
 
     _set(text) {
@@ -46,16 +75,22 @@ class Tile {
 
 export class HeartRateTile extends Tile {
     constructor(container) {
-        super(container, RED, "bpm");
+        super(container, RED, GREEN_LIGHT, "bpm");
         this.dot = document.createElement("div");
         this.dot.style.cssText = "position:absolute;top:10px;right:12px;width:12px;height:12px;" +
-            "border-radius:50%;background:" + RED + ";box-shadow:0 0 10px " + RED + ";opacity:0.15";
+            "border-radius:50%;opacity:0.15";
+        this._paintDot();
         container.appendChild(this.dot);
         this._lastAt = -1e9;
         this._bpm = 70;
         this._beatAt = 0;
         this._dotOn = false;
         this.resize();
+    }
+
+    _paintDot() {
+        this.dot.style.background = this.color;
+        this.dot.style.boxShadow = "0 0 10px " + this.color;
     }
 
     resize() {
@@ -67,6 +102,7 @@ export class HeartRateTile extends Tile {
         const P = (kpis && kpis.power) == null ? 1 : kpis.power;
         const now = performance.now();
         this._setDim(P);
+        if (this._setAmazon(kpis && kpis.amazon)) this._paintDot();
         if (P < 0.5) {
             this._set("--");
             this._lastAt = -1e9;               // refresh at once when power returns
@@ -88,7 +124,7 @@ export class HeartRateTile extends Tile {
 
 export class PressureTile extends Tile {
     constructor(container) {
-        super(container, BLUE, "mmHg");
+        super(container, BLUE, GREEN_DEEP, "mmHg");
         this._lastAt = -1e9;
         this.resize();
     }
@@ -102,6 +138,7 @@ export class PressureTile extends Tile {
         const P = (kpis && kpis.power) == null ? 1 : kpis.power;
         const now = performance.now();
         this._setDim(P);
+        this._setAmazon(kpis && kpis.amazon);
         if (P < 0.5) {
             this._set("--/--");
             this._lastAt = -1e9;

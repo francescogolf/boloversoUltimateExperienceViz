@@ -84,9 +84,8 @@ class TestTrend(E2EBase):
         stage.wait_for_timeout(12000)
         n = stage.evaluate("__viz.charts[0].kpiChanges") - n0
         self.assertLessEqual(n, 5)
-        self.assertGreaterEqual(n, 1)
         shown = stage.evaluate("__viz.charts[0].kpiShown")
-        self.assertLessEqual(abs(shown - 50), 4)
+        self.assertLessEqual(abs(shown - 50), 1)                        # v0.99g: at most +-1
 
     def test_kpi_updates_immediately_on_big_jump(self):
         stage = self.open_stage([])

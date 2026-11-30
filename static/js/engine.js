@@ -8,7 +8,7 @@
 
 // Critically-damped spring: soft start, soft stop, no overshoot.
 // omega [rad/s] — higher = faster. ~90% reached at t ≈ 3.9 / omega.
-const LEVEL_OMEGA = 2.0;          // ≈ 2s for a W/S step to settle
+const LEVEL_OMEGA = 3.0;          // v0.99g: within 1 point of the target in ≈ 2 s
 
 // First-order rates [1/s] (converted from the old per-tick factors)
 const POWER_RATE     = 0.17;      // power ON ramp (old 0.08 per tick)
