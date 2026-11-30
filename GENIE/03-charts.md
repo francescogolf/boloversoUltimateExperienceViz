@@ -25,7 +25,7 @@ Layout (vedi 01-architettura.md): trend in alto a tutta larghezza (60% altezza);
 | Asse Y | visibile (linea `#333`), label `#555` 10 px, splitLine `#1a1a1a`, formatter `{value}%` |
 | Y range | fisso 0–100 |
 | Animation | `false` (aggiornamento diretto) |
-| KPI overlay | bianco, 48 px (`KPI_FONT`) monospace bold, **in basso al centro** sopra l'asse X. Valore = media (A+B)/2 arrotondata e limitata a 0–100, suffisso `%`. Con `peak`: mostra `100%`, cresce fino a ~81 px e pulsa rosso↔blu con glow (~1.6 Hz). Power off: scritta "DISCONNECTED" sopra il numero |
+| KPI overlay | bianco, 48 px (`KPI_FONT`) monospace bold, **in basso al centro** sopra l'asse X. Valore = media (A+B)/2 arrotondata e limitata a 0–100, suffisso `%`. Con `peak`: mostra `100%`, cresce fino a ~81 px e pulsa rosso↔blu con glow (~1.6 Hz). Power off: scritta "DISCONNECTED" sopra il numero (grande, v0.99f); dopo la riaccensione "CONNECTED" verde per 6 s (05-show.md §17) |
 | Background | trasparente (eredita nero da body) |
 
 ### Parametri configurabili

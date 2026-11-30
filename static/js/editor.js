@@ -64,6 +64,7 @@ function defaultEvent(type) {
     const kind = EVENT_TYPES[type].kind;
     if (type === "level") ev.value = 50;
     if (type === "power" || type === "chaos" || type === "amazonia") ev.on = true;
+    if (type === "power") ev.level = 30;
     if (type === "audio_play") { ev.mode = "overlay"; ev.volume = 1; ev.loop = false; }
     if (type === "video_play") ev.volume = 1;
     if (type === "bar") { ev.bar = 1; ev.value = 80; }
@@ -96,7 +97,8 @@ function describe(ev) {
     if (!m) return "?";
     switch (ev.type) {
         case "level": return m.label + " " + ev.value;
-        case "power": case "chaos": case "amazonia": return m.label + " " + (ev.on ? "ON" : "OFF");
+        case "power": return m.label + " " + (ev.on ? "ON" : "OFF") + (ev.on && ev.level !== undefined ? " → " + ev.level : "");
+        case "chaos": case "amazonia": return m.label + " " + (ev.on ? "ON" : "OFF");
         case "audio_play": return m.label + " " + (ev.file || "(nessun file)") + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") + (ev.loop ? ", loop" : "") + ")";
         case "bar": return m.label + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : m.label + " " + ev.bar;
@@ -192,7 +194,15 @@ function onOff(ev) {
         const r = el("input"); r.type = "radio"; r.name = "f-on"; r.checked = ev.on === val;
         tid(r, "f-on");
         r.dataset.value = val ? "on" : "off";
-        r.addEventListener("change", () => { if (r.checked) edit((e) => { e.on = val; }); });
+        r.addEventListener("change", () => {
+            if (!r.checked) return;
+            edit((e) => {
+                e.on = val;
+                // POWER: the level field exists only for ON (v0.99f)
+                if (e.type === "power") { if (val) { if (e.level === undefined) e.level = 30; } else delete e.level; }
+            });
+            if (ev.type === "power") refresh(true);
+        });
         lab.appendChild(r); lab.appendChild(document.createTextNode(" " + txt));
         wrap.appendChild(lab);
     });
@@ -228,6 +238,13 @@ function renderForm() {
             () => ev.value, (v) => edit((e) => { e.value = v; }), 0, 100, 1, "f-value", "f-value-range", (x) => Number(x))));
     }
     if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia") form.appendChild(field("STATO", onOff(ev)));
+    if (ev.type === "power" && ev.on) {
+        form.appendChild(field("LIVELLO ALL'ACCENSIONE (1..100)", sliderPair(
+            () => (ev.level === undefined ? 30 : ev.level), (v) => edit((e) => { e.level = v; }),
+            1, 100, 1, "f-power-level", "f-power-level-range", (x) => Number(x))));
+        form.appendChild(field("EFFETTO", el("div", "",
+            "Riaccende i grafici portandoli al livello indicato; compare la scritta verde CONNECTED per 6 secondi.")));
+    }
     if (ev.type === "disconnect") form.appendChild(field("EFFETTO", el("div", "",
         "Mostra i grafici in modalità DISCONNECTED (power off) e toglie video e immagini. L'audio continua.")));
     if (kind) form.appendChild(field("FILE (" + kind + ")", fileSelect(ev, kind)));

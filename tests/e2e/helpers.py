@@ -140,7 +140,9 @@ def ref_state(events, cursor):
             s["level"] = ev["value"]
         elif t == "power":
             if ev["on"]:
-                if not prev["power"]:
+                if isinstance(ev.get("level"), int):
+                    s["level"] = ev["level"]
+                elif not prev["power"]:
                     s["level"] = 30
                 s["power"] = True
             else:

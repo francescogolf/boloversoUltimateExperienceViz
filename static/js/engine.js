@@ -11,7 +11,13 @@
 const LEVEL_OMEGA = 2.0;          // ≈ 2s for a W/S step to settle
 
 // First-order rates [1/s] (converted from the old per-tick factors)
-const POWER_RATE     = 0.17;      // old 0.08 per tick
+const POWER_RATE     = 0.17;      // power ON ramp (old 0.08 per tick)
+// Power OFF (v0.99f): much faster than the ON ramp, and snapped to EXACTLY 0
+// once below POWER_SNAP (~2.5 s total) so every value lands on a true zero.
+const POWER_OFF_RATE = 1.8;
+const POWER_SNAP     = 0.01;
+// "CONNECTED" banner (v0.99f): shown for a fixed time after power goes off -> on.
+export const CONNECTED_MS = 6000;
 const CHAOS_RATE_ON  = 0.86;      // old 0.35 per tick
 const CHAOS_RATE_OFF = 0.26;      // old 0.12 per tick
 // Amazzonia (v0.99d): green, calm mode. Eased like chaos (~2-3 s).
@@ -89,6 +95,7 @@ export class KPIEngine {
         this.targetLevel = 0.5;
         this.power = 1;
         this.targetPower = 1;
+        this.connectedAt = 0;       // Date.now() of the last off->on (0 = never)
         this.chaos = 0;
         this.targetChaos = 0;
         this.amazon = 0;            // 0..1, smooth "Amazzonia" intensity
@@ -143,6 +150,7 @@ export class KPIEngine {
         } else {
             this.targetPower = 1;
             this.targetLevel = 0.3;
+            this.connectedAt = Date.now();
         }
     }
 
@@ -174,7 +182,13 @@ export class KPIEngine {
     }
 
     setPower(on) {
+        if (on && this.targetPower < 0.5) this.connectedAt = Date.now();
         this.targetPower = on ? 1 : 0;
+    }
+
+    // true for CONNECTED_MS after the last off->on transition
+    isConnecting(now) {
+        return this.connectedAt > 0 && (now ?? Date.now()) - this.connectedAt < CONNECTED_MS;
     }
 
     setChaos(on) {
@@ -275,7 +289,12 @@ export class KPIEngine {
             this._barProg[i] = tgt > p ? Math.min(1, p + bstep) : Math.max(0, p - bstep);
         }
 
-        this.power = ease(this.power, this.targetPower, POWER_RATE);
+        if (this.targetPower < 0.5) {
+            this.power = ease(this.power, 0, POWER_OFF_RATE);
+            if (this.power < POWER_SNAP) this.power = 0;     // exactly zero
+        } else {
+            this.power = ease(this.power, this.targetPower, POWER_RATE);
+        }
         this.chaos = ease(this.chaos, this.targetChaos,
             this.targetChaos > 0.5 ? CHAOS_RATE_ON : CHAOS_RATE_OFF);
         this.amazon = ease(this.amazon, this.targetAmazon, AMAZON_RATE);
@@ -300,6 +319,7 @@ export class KPIEngine {
             chaos: this.chaos,
             amazon: this.amazon,
             peak:  this.peak,
+            connected: this.isConnecting(),
         };
     }
 
@@ -388,7 +408,7 @@ export class KPIEngine {
         const bpSys = (106 + 16 * L15 - AMAZON_BP[0] * Am + n("bpSys", 2.2 * cm) + spike(30)) * P;
         const bpDia = (76 + 8 * L15 - AMAZON_BP[1] * Am + n("bpDia", 2.2 * cm) + spike(20)) * P;
         // (throughputA follows the same mean m = baseT as the trend lines; bars keep their own noise)
-        const throughputA = baseT + n("throughputA", trendAmp) + spike(50) + this._wobBar();
+        const throughputA = baseT + n("throughputA", trendAmp) + spike(50) * P + this._wobBar();
 
         const natural = [
             pressure, efficiency, throughputA, load,
@@ -418,7 +438,7 @@ export class KPIEngine {
             amazon:      Am,
             peak:        this.peak,
             throughputA: throughputA,
-            throughputB: baseT + n("throughputB", trendAmp) + spike(50),
+            throughputB: baseT + n("throughputB", trendAmp) + spike(50) * P,
             heartRate:   this._heartRate(L, P, spike),
             efficiency, load, latency, saturation, pressure, flowRate,
             bpSys, bpDia,
