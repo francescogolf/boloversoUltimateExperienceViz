@@ -1,8 +1,7 @@
 """K. Regia (/regia): operator console talking to the stage over BroadcastChannel."""
-import re
 import unittest
 
-from .helpers import (E2EBase, level, power, chaos, audio_play, audio_stop, video_play, image_show)
+from .helpers import (E2EBase, level, power, chaos, audio_play, video_play, image_show)
 
 TID = "[data-testid=%s]"
 

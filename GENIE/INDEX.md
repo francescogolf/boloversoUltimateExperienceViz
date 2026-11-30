@@ -48,7 +48,7 @@ viz/
 ├── show.json                    # Lo show (cue) — creato/modificato da /editor
 ├── show.json.bak                # Versione precedente (creata al salvataggio, gitignored)
 ├── avvia-show.bat               # Avvio spettacolo su Windows (server + Chrome palco/regia)
-├── requirements.txt             # flask, gunicorn
+├── requirements.txt             # flask
 ├── .gitignore                   # media/*, *.bak, *.tmp, __pycache__, test-results, tests/.artifacts
 ├── media/                       # Audio/video/immagini dello show (gitignored, solo .gitkeep in repo)
 │   ├── .gitkeep

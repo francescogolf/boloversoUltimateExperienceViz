@@ -40,7 +40,7 @@ test("engine: power off reaches EXACTLY 0 within ~3 s, values all zero", () => {
     for (let i = 0; i < 300; i++) e.step(1 / 60);
     for (let i = 0; i < 20; i++) {
         const k = e.tick();
-        for (const key of ["throughputA", "throughputB", "heartRate", "bpSys", "bpDia"]) assert.equal(k[key], 0, key);
+        for (const key of ["heartRate", "bpSys", "bpDia"]) assert.equal(k[key], 0, key);
         k.bars.forEach((b, j) => assert.equal(b, 0, "bar " + j));
         const tr = e.sampleTrend(0.05);
         assert.equal(tr.throughputA, 0);

@@ -133,10 +133,9 @@ Sintesi (dettagli in 05-show.md §10):
 
 ## Nota sui KPI condivisi
 
-- `throughputA/B` → trend (campionati con `sampleTrend`); `throughputA` → barra 3 (snapshot).
-- `heartRate` → ECG (frequenza dello sweep).
-- `efficiency`, `load`, `saturation`, `pressure`, `flowRate` → barre (valori diretti).
-- `latency` → barra 5 (invertita).
+- `throughputA/B` → trend (campionati con `sampleTrend`).
+- `heartRate` → ECG (frequenza dello sweep) e tile battito; `bpSys/bpDia` → tile pressione.
+- `bars` (7 valori calcolati in `tick()` da pressure, efficiency, throughputA, load, latency invertita, saturation, flowRate) → barre.
 - `peak` → trend, bars ed ECG (effetto "100").
 
 Questo crea correlazioni visive naturali: quando W alza il livello, tutti i grafici reagiscono in modo coerente.

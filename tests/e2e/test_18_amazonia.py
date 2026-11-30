@@ -13,12 +13,16 @@ AUDIO_PLAYING = ("(n) => __viz.audio.voices.length === n && "
                  "__viz.audio.voices.every(v => !v.el.paused && v.el.currentTime > 0.15)")
 
 
+# mean of the 7 bars over 60 engine ticks (single snapshots carry random kicks of +-24)
+BARS_MEAN = "(() => { let s = 0; for (let i = 0; i < 60; i++) s += __viz.engine.tick().bars.reduce((a, b) => a + b, 0) / 7; return s / 60; })()"
+
+
 class TestAmazonia(E2EBase):
     def test_mode_turns_charts_green_keeps_towers_still_and_level_selectable(self):
         p = self.open_stage([level(40), amazonia(True), level(85), amazonia(False)])
         self.right(p)
-        p.wait_for_timeout(300)
-        bars0 = p.evaluate("__viz.engine.lastBars.reduce((a, b) => a + b, 0) / 7")
+        self.wait(p, "Math.abs(__viz.engine.level - 0.4) < 0.02", 6000)
+        bars0 = p.evaluate(BARS_MEAN)
         self.right(p)
         self.assertTrue(self.state(p)["amazonia"])
         self.wait(p, "__viz.engine.amazon > 0.99", 8000)
@@ -36,7 +40,7 @@ class TestAmazonia(E2EBase):
         y = int(cols["bars"][0][1:], 16)
         self.assertTrue(((y >> 16) & 255) > 200 and ((y >> 8) & 255) > 200 and (y & 255) < 120, cols["bars"])
         self.assertTrue(p.evaluate(GREEN, cols["bars"][6]), cols["bars"])
-        bars1 = p.evaluate("__viz.engine.lastBars.reduce((a, b) => a + b, 0) / 7")
+        bars1 = p.evaluate(BARS_MEAN)
         self.assertGreater(bars1, bars0 + 5)                               # bars rise
         self.right(p)                                                      # LEVEL 85 inside the mode
         self.wait(p, "Math.abs(__viz.engine.level - 0.85) < 0.02", 6000)

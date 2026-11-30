@@ -1,7 +1,7 @@
 """M (part 2). Frame-rate budget: __viz.fps.min must stay >= 25 in the heavy scenarios."""
 import unittest
 
-from .helpers import (E2EBase, report_fps, level, power, chaos, audio_play, video_play, video_stop,
+from .helpers import (E2EBase, report_fps, level, chaos, audio_play, video_play, video_stop,
                       image_show)
 
 MIN_FPS = 25

@@ -2,7 +2,7 @@
 import os
 import unittest
 
-from .helpers import E2EBase, http_json, level, power, chaos, audio_play, image_show
+from .helpers import E2EBase, http_json, level, power, chaos, audio_play
 
 
 class TestShowLoadFailures(E2EBase):

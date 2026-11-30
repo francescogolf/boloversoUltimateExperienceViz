@@ -46,7 +46,7 @@ class TestCueGroups(E2EBase):
     def test_regia_shows_the_whole_next_group(self):
         self.open_stage(self.group_show())
         r = self.open_regia()
-        r.wait_for_function("() => /\+/.test(document.querySelector('[data-testid=next-card]').textContent)")
+        r.wait_for_function(r"() => /\+/.test(document.querySelector('[data-testid=next-card]').textContent)")
         txt = r.locator(tid("next-card")).inner_text()
         self.assertIn("beep.wav", txt)
         self.assertIn(PNG, txt)

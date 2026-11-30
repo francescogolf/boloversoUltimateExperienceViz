@@ -42,12 +42,9 @@ const WOBBLE_BARS_AMP  = [12, 24];                // bars amplitude range [point
 const WOBBLE_FREQ      = [0.7, 1.5];              // trend wiggle frequency [Hz]
 
 // Level-independent background noise on the trend lines (v0.99): always
-// visible, even at level 0/100. Amplitude in points, scaled by power
-// (and mildly by chaos). Rates in rad/s of the two fast oscillators.
-const TREND_BG_AMP   = 18;
+// visible, even at level 0/100. Rates in rad/s of the two fast oscillators.
 const TREND_BG_RATE1 = [0.9, 1.1];
 const TREND_BG_RATE2 = [2.1, 2.5];
-const TREND_BG_CHAOS = 0.8;       // extra amplitude factor per unit of chaos
 
 // Trend lines (v0.99b, §12.5): A = m + d, B = m - d with m = level*100*power.
 // d is soft-clamped: d = TREND_D_MAX * tanh(raw / TREND_D_MAX). The visible bound
@@ -59,7 +56,6 @@ const TREND_CHAOS_BOUND = 80;
 const TREND_SLOW_AMP    = 4.6;   // slow oscillators (breathing-modulated)
 const TREND_BG_AMP_D    = 4.6;   // fast level-independent oscillators
 const TREND_WOB_GAIN    = 0.42;  // wobble events scaled to the +-8 scale
-export const TREND_BOUND = 8;    // public: visible bound of |A - m|
 
 // Bars (v0.99): more movement than before.
 const BAR_NOISE_GAIN = 1.7;       // multiplier on the old per-bar noise amplitude
@@ -119,7 +115,7 @@ export class KPIEngine {
         this._nextWob = Date.now() + this._rand(WOBBLE_GAP_MIN, WOBBLE_GAP_MAX) * 1000;
         this._noise = {};
         const keys = [
-            "throughputA", "throughputB", "heartRate", "efficiency",
+            "throughputA", "efficiency",
             "load", "latency", "saturation", "pressure", "flowRate",
             "bpSys", "bpDia"
         ];
@@ -407,7 +403,7 @@ export class KPIEngine {
         const Am = this.amazon;
         const bpSys = (106 + 16 * L15 - AMAZON_BP[0] * Am + n("bpSys", 2.2 * cm) + spike(30)) * P;
         const bpDia = (76 + 8 * L15 - AMAZON_BP[1] * Am + n("bpDia", 2.2 * cm) + spike(20)) * P;
-        // (throughputA follows the same mean m = baseT as the trend lines; bars keep their own noise)
+        // (bar 3 follows the same mean m = baseT as the trend lines, with its own noise)
         const throughputA = baseT + n("throughputA", trendAmp) + spike(50) * P + this._wobBar();
 
         const natural = [
@@ -437,10 +433,7 @@ export class KPIEngine {
             chaos:       C,
             amazon:      Am,
             peak:        this.peak,
-            throughputA: throughputA,
-            throughputB: baseT + n("throughputB", trendAmp) + spike(50) * P,
             heartRate:   this._heartRate(L, P, spike),
-            efficiency, load, latency, saturation, pressure, flowRate,
             bpSys, bpDia,
             bars,
         };

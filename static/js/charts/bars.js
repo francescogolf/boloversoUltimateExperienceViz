@@ -110,7 +110,6 @@ export class BarsChart {
     }
 
     update(kpis) {
-        var P = kpis.power ?? 1;
         var chaosOn = (kpis.chaos || 0) > 0.5;
         var peak = kpis.peak || 0;
         var am = Math.max(0, Math.min(1, kpis.amazon || 0));
@@ -122,16 +121,7 @@ export class BarsChart {
             colors = colors.map(function(c, i) { return BarsChart._mix(c, amz[i], am); });
         }
         this.colors = colors;                                // test hook
-        // the engine computes the 7 values (v0.99); old mapping as fallback
-        var vals = Array.isArray(kpis.bars) && kpis.bars.length === 7 ? kpis.bars : [
-            kpis.pressure,
-            kpis.efficiency,
-            kpis.throughputA,
-            kpis.load,
-            100 * P - kpis.latency / 1.8,
-            kpis.saturation,
-            kpis.flowRate,
-        ];
+        var vals = kpis.bars;                                // 7 values from the engine
         this.chart.setOption({
             animationDuration: chaosOn ? 100 : 450,
             series: [{
