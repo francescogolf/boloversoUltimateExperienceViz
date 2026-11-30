@@ -15,6 +15,8 @@ class TestImage(E2EBase):
         self.right(p)
         self.wait_image(p, PNG)
         self.wait(p, "__viz.renderPaused === true")
+        # fade-in may still be finishing (opacity 0.998...): wait for its end
+        self.wait(p, "getComputedStyle(document.querySelector('#image-layer img').parentElement).opacity === '1'", 3000)
         info = p.evaluate("""() => {
             const L = document.querySelector('#image-layer');
             const i = L.querySelector('img');

@@ -292,6 +292,7 @@ function frame(ts) {
                     amazon: kpis.amazon,
                     power: kpis.power,
                     peak:  kpis.peak,
+                    connected: kpis.connected,
                 });
                 lastTrendPush = ts;
             }

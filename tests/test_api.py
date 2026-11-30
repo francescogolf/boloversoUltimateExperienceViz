@@ -283,6 +283,14 @@ class TestPutInvalid(ApiTestCase):
         for v in ("close", "hold"):
             self.assertEqual(self.put(self.show(ev(id="v", type="video_play", file="v.mkv", end=v))).status_code, 200)
 
+    def test_power_on_level(self):
+        ok = self.put(self.show(ev(id="p", type="power", on=True, level=55), ev(id="q", type="power", on=True)))
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(self.put(self.original).status_code, 200)     # back to the baseline
+        for v in (0, 101, 2.5, "50", None, True):
+            with self.subTest(level=v):
+                self.assert_event_error(ev(id="p", type="power", on=True, level=v))
+
     def test_error_index_on_later_event(self):
         r = self.put(self.show(ev(id="ok", type="audio_stop"), ev(id="bad", type="level", value=0)))
         self.assertEqual(r.get_json()["errors"][0]["index"], 1)

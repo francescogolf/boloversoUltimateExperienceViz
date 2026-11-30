@@ -79,7 +79,8 @@ export class Sequencer {
         try {
             // only changed fields + the event's primary field
             var t = ev && ev.type;
-            if (newS.level !== prevS.level || t === "level") e.setLevel(newS.level / 100);
+            if (newS.level !== prevS.level || t === "level" ||
+                (t === "power" && ev.on === true && Number.isFinite(ev.level))) e.setLevel(newS.level / 100);
             if (newS.power !== prevS.power || t === "power" || t === "disconnect") e.setPower(newS.power);
             if (newS.chaos !== prevS.chaos || t === "chaos") e.setChaos(newS.chaos);
             if ((newS.amazonia !== prevS.amazonia || t === "amazonia") && typeof e.setAmazon === "function")

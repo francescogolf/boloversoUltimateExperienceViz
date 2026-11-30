@@ -71,7 +71,10 @@ export function applyEvent(state, ev) {
             break;
         case "power":
             if (ev.on === true) {
-                if (!state.power) s.level = RESET_LEVEL;
+                // v0.99f: optional `level` (1..100) = level reached at power on
+                // (always applied when given); without it, 30 from off as before.
+                if (Number.isFinite(ev.level)) s.level = clampLevel(ev.level);
+                else if (!state.power) s.level = RESET_LEVEL;
                 s.power = true;
             } else if (ev.on === false) {
                 s.power = false;
@@ -161,6 +164,8 @@ export function describeEvent(ev) {
     switch (ev.type) {
         case "level": return t + " " + ev.value;
         case "power":
+            return t + " " + (ev.on ? "ON" : "OFF") +
+                (ev.on && Number.isFinite(ev.level) ? " → " + ev.level : "");
         case "chaos":
         case "amazonia": return t + " " + (ev.on ? "ON" : "OFF");
         case "audio_play":
@@ -193,6 +198,9 @@ export function validateEvent(ev) {
     if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia") {
         if (typeof ev.on !== "boolean") errs.push("on deve essere true/false");
     }
+    if (ev.type === "power" && ev.level !== undefined &&
+        (!Number.isInteger(ev.level) || ev.level < 1 || ev.level > 100))
+        errs.push("level deve essere un intero 1..100");
     if (meta.kind) {
         if (typeof ev.file !== "string" || !ev.file) errs.push("file mancante");
         else if (/[\\/]/.test(ev.file) || ev.file.startsWith(".")) errs.push("file: solo nome, senza percorso");

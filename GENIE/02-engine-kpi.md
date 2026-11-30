@@ -56,7 +56,8 @@ Il buffer del trend è di **240 punti** (12 s di storia a 50 ms/punto).
 `app.js` chiama `engine.step(dt)` a ogni frame. `dt` è limitato a 0.1 s (sicurezza al cambio tab). Aggiorna:
 
 - `level`: **molla a smorzamento critico** verso `targetLevel` (`LEVEL_OMEGA = 2.0` rad/s): partenza e arrivo morbidi (curva a S), nessun overshoot, ~2 s per stabilizzarsi. Pressioni ripetute si sommano senza scalini.
-- `power`: esponenziale verso `targetPower`, rate `0.17 /s` (≈ 90% in 13 s).
+- `power`: in accensione esponenziale verso 1, rate `0.17 /s` (≈ 90% in 13 s). In spegnimento (v0.99f) molto più veloce: rate `POWER_OFF_RATE = 1.8 /s` e, sotto `POWER_SNAP = 0.01`, forzato a **esattamente 0** (≈ 2.5 s in tutto). Gli spike del chaos su `throughputA/B` sono moltiplicati per `P`, quindi a power 0 tutti i valori (trend, KPI, barre, battito, pressione) sono esattamente 0.
+- `connectedAt` / `isConnecting()` (v0.99f): istante dell'ultimo passaggio spento→acceso (`setPower(true)` con `targetPower` a 0, o tasto P); `isConnecting()` è vero per `CONNECTED_MS = 6000` ms ed esce in `live().connected`.
 - `chaos`: esponenziale verso `targetChaos`, rate `0.86 /s` in ON (≈ 90% in 3 s), `0.26 /s` in OFF (≈ 90% in 9 s).
 - `peak`: esponenziale, rate `4.0 /s` in ON (≈ 0.5 s), `1.5 /s` in OFF.
 
@@ -73,7 +74,7 @@ Poi `app.js` fa `Object.assign(kpis, engine.live())`, così i grafici leggono se
 
 - `togglePower()` (tasto P): off→on imposta anche `targetLevel = 0.3`; on→off imposta `targetPower = 0`.
 - `setPower(on)` (sequencer): solo `targetPower`, nessun reset del livello (il livello 30 lo imposta `applyEvent` in `state.js`, vedi 05-show.md §2).
-- Power off: tutti i KPI moltiplicati per `P` → vanno a zero con il fade.
+- Power off: tutti i KPI moltiplicati per `P` → vanno a zero con il fade veloce (≈ 2.5 s, poi esattamente 0).
 
 ### Chaos (`chaos`)
 

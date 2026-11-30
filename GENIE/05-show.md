@@ -34,7 +34,7 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | type | campi | note |
 |------|-------|------|
 | `level` | `value` int 1..100 | engine.targetLevel = value/100, transizione morbida esistente (molla) |
-| `power` | `on` bool | esplicito, NON toggle |
+| `power` | `on` bool, `level` int 1..100 (facoltativo, solo con `on: true`, v0.99f) | esplicito, NON toggle; `level` = livello raggiunto all'accensione (§17) |
 | `chaos` | `on` bool | esplicito, NON toggle |
 | `audio_play` | `file` (.wav .mp3 .ogg), `mode` `overlay`(default)\|`replace`, `volume` 0..1 (default 1), `loop` bool (default false) | `replace` = ferma tutti gli audio poi suona |
 | `audio_stop` | — | ferma TUTTI gli audio, secco |
@@ -51,7 +51,7 @@ Comuni: `id` (stringa unica, obbligatoria), `label` e `notes` opzionali (solo pe
 
 - `cursor` = numero di eventi già eseguiti (0..N). FRECCIA DESTRA esegue `events[cursor]` e fa `cursor++` (a fine lista: no-op). FRECCIA SINISTRA fa `cursor--` e annulla `events[cursor]` (a 0: no-op).
 - Stato "persistente" `{level, power, chaos, image}` = `computeState(events, cursor)`; default `{50, true, false, null}`.
-- POWER ON da spento → level 30; CHAOS OFF da acceso → level 30 (come i tasti P/L).
+- POWER ON da spento → level 30 (oppure `level` dell'evento, che si applica sempre se presente, v0.99f); CHAOS OFF da acceso → level 30 (come i tasti P/L).
 - Immagine: resta finché arriva `level`/`power`/`chaos`/`video_play`/`image_show` (sostituisce)/`image_hide`. Gli eventi audio e `video_stop` NON la tolgono.
 - Video: resta finché `video_stop`, nuovo `video_play` o fine file (poi sfuma e torna l'interfaccia). LEVEL/POWER/CHAOS agiscono sotto, invisibili. Un'immagine copre il video ma il video (e il suo audio) continua.
 - **Avanti**: `newS = applyEvent(prevS, ev)`; applicare all'engine SOLO i campi cambiati tra prevS e newS, più il campo principale dell'evento (es. `power on` → `engine.setPower(true)` anche se già on, perché l'operatore potrebbe averlo spento a mano). L'immagine viene sempre allineata a `newS.image`.
@@ -378,3 +378,19 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 
 ### 16.4 Test
 `tests/unit/videohold.test.mjs`, `tests/test_api.py::test_amazonia_disconnect_video_muted` (anche `end`), `tests/e2e/test_19_hearts_video_hold.py`.
+
+## 17. v0.99f — POWER OFF più veloce, DISCONNECTED più grande, POWER ON con livello e CONNECTED
+
+### 17.1 POWER OFF / DISCONNECTED
+- Lo spegnimento è molto più rapido (≈ 2.5 s invece di ~13 s) e arriva a **esattamente 0**: `engine.power` viene forzato a 0 sotto 0.01; trend, KPI gigante (`0%`), barre (anche quelle bloccate), battito e pressione vanno a 0 anche in chaos. Vedi 02-engine-kpi.md. Vale anche per l'evento `disconnect` e il tasto P.
+- Scritta "DISCONNECTED" molto più grande: `fontSize = max(36, min(0.2 × altezza pannello, larghezza / 8.4))` (prima 28 px fissi), sempre rossa `#ff3333`, posizione `top: 10%`. Ricalcolata al resize (`TrendChart._bannerFont`).
+
+### 17.2 POWER ON con livello e CONNECTED
+- Campo facoltativo `level` (intero 1..100) su `power` con `on: true`: lo stato va a quel livello (anche se il power era già acceso). Senza `level` il comportamento resta quello di prima (30 se era spento). Validazione JS e Python: `level deve essere un intero 1..100`. Descrizione: `POWER ON → 70`.
+- Sequencer: con `level` presente chiama sempre `engine.setLevel` (campo principale dell'evento).
+- A ogni passaggio spento→acceso del motore compare per **6 secondi fissi** la scritta **CONNECTED** al posto di DISCONNECTED: stesso font e dimensione, verde `#2ee66b`. Poi sparisce (a quel punto il power è già sopra 0.5, quindi DISCONNECTED non ricompare). Scatta anche col tasto P manuale e con Indietro che riaccende (es. annullando un DISCONNECTED); un POWER ON con power già acceso non la mostra.
+- Editor: per POWER su ON compare "LIVELLO ALL'ACCENSIONE (1..100)" (`data-testid=f-power-level`, default 30 per i nuovi eventi); passando a OFF il campo `level` viene rimosso.
+- Hook di test: `__viz.charts[0].banner`, `__viz.engine.connectedAt`, `engine.isConnecting()`.
+
+### 17.3 Test
+`tests/unit/powerconnected.test.mjs`, `tests/test_api.py::test_power_on_level`, `tests/e2e/test_20_power_connected.py`.

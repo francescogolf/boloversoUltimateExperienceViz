@@ -15,6 +15,12 @@ const KPI_COUNT_MS  = 400;
 const KPI_JITTER    = 2;
 const KPI_JUMP      = 8;
 
+// DISCONNECTED / CONNECTED banner (v0.99f): big, relative to the panel,
+// never wider than the panel. CONNECTED: same font/size, green.
+const BANNER_FRAC  = 0.2;                    // font size / panel height
+const BANNER_RED   = "#ff3333";
+const BANNER_GREEN = "#2ee66b";
+
 // Amazzonia line colours (v0.99d): two shades of green
 const AMAZON_A = "#5dff7a";   // light green (was red)
 const AMAZON_B = "#0fa968";   // deep green  (was blue)
@@ -63,6 +69,8 @@ export class TrendChart {
     _calcFont() {
         const h = this.chart.getHeight() || 300, w = this.chart.getWidth() || 600;
         this._kpiFont = Math.max(24, Math.round(Math.min(h * KPI_FRAC, w / 2.7)));
+        // "DISCONNECTED" = 12 monospace bold chars (~0.62 em each) + margin
+        this._bannerFont = Math.max(36, Math.round(Math.min(h * BANNER_FRAC, w / 8.4)));
     }
 
     _base() {
@@ -108,7 +116,7 @@ export class TrendChart {
             }, {
                 type: "text",
                 left: "center",
-                top: "14%",
+                top: "10%",
                 z: 100,
                 silent: true,
                 style: {
@@ -200,6 +208,9 @@ export class TrendChart {
         }
         var avg = this._kpi((kpis.throughputA + kpis.throughputB) / 2, kpis.power ?? 1);
         var off = (kpis.power ?? 1) < 0.5;
+        // CONNECTED (green, 6 s after power on) replaces DISCONNECTED
+        var banner = kpis.connected ? "CONNECTED" : (off ? "DISCONNECTED" : "");
+        this.banner = banner;                               // test hook
 
         // "Reached 100": the ghost KPI pulses red <-> blue (still semi-transparent)
         var peak = kpis.peak || 0;
@@ -219,7 +230,8 @@ export class TrendChart {
         this.chart.setOption({
             graphic: [
                 { style: kpiStyle },
-                { style: { text: off ? "DISCONNECTED" : "" } }
+                { style: { text: banner, fontSize: this._bannerFont,
+                           fill: kpis.connected ? BANNER_GREEN : BANNER_RED } }
             ],
             xAxis: { data: this.dataA.map((_, i) => i) },
             series: [sA, sB],
