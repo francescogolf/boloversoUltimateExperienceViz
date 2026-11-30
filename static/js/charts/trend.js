@@ -8,12 +8,14 @@ const KPI_FILL  = "rgba(235,240,255,0.16)";
 const KPI_ALPHA = 0.16;                      // base alpha (peak raises it a bit)
 const KPI_PEAK_ALPHA = 0.30;
 
-// KPI value (§12.6): round(mean of the two lines) + jitter, sampled every ~3 s,
-// reached with a short count; a jump of the mean > KPI_JUMP refreshes at once.
+// KPI value (§12.6, v0.99g): while the mean of the two lines is moving (cue,
+// W/S, power ramp) the number follows round(mean) directly; once it is still,
+// every ~3 s it shows round(mean) + a tiny jitter (at most +-1), reached with a
+// short count. So at a fixed level the number never strays more than 1 point.
 const KPI_SAMPLE_MS = 3000;
 const KPI_COUNT_MS  = 400;
-const KPI_JITTER    = 2;
-const KPI_JUMP      = 8;
+const KPI_JITTER    = 1;
+const KPI_FOLLOW    = 0.6;     // mean moved this much from the shown base -> follow
 
 // DISCONNECTED / CONNECTED banner (v0.99f): big, relative to the panel,
 // never wider than the panel. CONNECTED: same font/size, green.
@@ -37,6 +39,7 @@ export class TrendChart {
         this.kpiShown = 0;          // number currently displayed (test hook)
         this.kpiChanges = 0;        // times the KPI target value changed (test hook)
         this._kpiTarget = null;
+        this._kpiBase = 0;          // round(mean) at the last refresh
         this._kpiFrom = 0;
         this._kpiT0 = 0;
         this._kpiSampled = 0;
@@ -45,25 +48,28 @@ export class TrendChart {
     // Returns the KPI number to show now (updates kpiShown / kpiChanges).
     _kpi(mean, power) {
         var now = Date.now();
-        var due = this._kpiTarget === null || now - this._kpiSampled >= KPI_SAMPLE_MS;
-        if (!due && Math.abs(mean - this._kpiTarget) > KPI_JUMP) due = true;
-        if (due) {
+        var base = Math.max(0, Math.min(100, Math.round(mean)));
+        if (this._kpiTarget === null || Math.abs(mean - this._kpiBase) > KPI_FOLLOW) {
+            // mean moving: follow it directly, no jitter, no count
+            this._kpiSet(base, now);
+            this._kpiFrom = base;
+            this._kpiBase = base;
+        } else if (now - this._kpiSampled >= KPI_SAMPLE_MS) {
             var j = Math.round((Math.random() * 2 - 1) * KPI_JITTER * power);
-            var t = Math.max(0, Math.min(100, Math.round(mean) + j));
-            if (this._kpiTarget === null) {
-                this.kpiShown = t;
-            } else if (t !== this._kpiTarget) {
-                this.kpiChanges++;
-            }
             this._kpiFrom = this.kpiShown;
-            this._kpiTarget = t;
-            this._kpiT0 = now;
-            this._kpiSampled = now;
+            this._kpiSet(Math.max(0, Math.min(100, this._kpiBase + j)), now);
         }
         var x = Math.min(1, (now - this._kpiT0) / KPI_COUNT_MS);
         x = x * x * (3 - 2 * x);
         this.kpiShown = Math.round(this._kpiFrom + (this._kpiTarget - this._kpiFrom) * x);
         return this.kpiShown;
+    }
+
+    _kpiSet(t, now) {
+        if (this._kpiTarget !== null && t !== this._kpiTarget) this.kpiChanges++;
+        this._kpiTarget = t;
+        this._kpiT0 = now;
+        this._kpiSampled = now;
     }
 
     _calcFont() {

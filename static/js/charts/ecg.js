@@ -2,6 +2,10 @@
 // heartRate from engine controls PQRST frequency; cursor sweeps L→R.
 // Each R-peak calls this.onBeat() (v0.99e: the hearts live in hearts.js, over the whole bottom row).
 
+import { mixHex } from "./vitals.js";
+
+const ECG_RED   = "#ff7070";
+const ECG_GREEN = "#5dff7a";               // Amazzonia (v0.99g), same light green as the trend
 const WAVE_MAX = 1.0, WAVE_MIN = -0.18;   // extremes of _wave()
 const ECG_TITLE_SPACE = 24;               // px kept free at the top for the box title
 
@@ -78,6 +82,8 @@ export class ECGChart {
     update(kpis) {
         this.heartRate = kpis.heartRate;
         this._chaos = kpis.chaos || 0;
+        const am = Math.max(0, Math.min(1, kpis.amazon || 0));
+        this.lineColor = am > 0.001 ? mixHex(ECG_RED, ECG_GREEN, am) : ECG_RED;   // test hook
         const ctx = this.ctx;
 
         // instant blackout when power is off
@@ -114,7 +120,7 @@ export class ECGChart {
                 var chaosOn = (this._chaos || 0) > 0.5;
                 var col = chaosOn
                     ? "hsl(" + ((Date.now() / 15) % 360) + ",80%,60%)"
-                    : "#ff7070";
+                    : this.lineColor;
                 ctx.beginPath();
                 ctx.moveTo(this.cursorX - 1, this.prevY);
                 ctx.lineTo(this.cursorX, y);

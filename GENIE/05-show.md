@@ -307,7 +307,7 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 - Le linee seguono le transizioni di livello (molla esistente) senza scalini.
 
 ### 12.6 KPI centrale più leggibile
-- Valore mostrato = `round(m)` più un piccolo jitter ±2, **campionato ogni ~3 s**; il passaggio al nuovo valore è un breve conteggio (~400 ms). Se il livello cambia di più di 8 punti (cue o W/S) il KPI si aggiorna subito (con lo stesso conteggio). Effetto "100" invariato.
+- (Superato da §18.2, v0.99g.) Valore mostrato = `round(m)` più un piccolo jitter ±2, **campionato ogni ~3 s**; il passaggio al nuovo valore è un breve conteggio (~400 ms). Se il livello cambia di più di 8 punti (cue o W/S) il KPI si aggiorna subito (con lo stesso conteggio). Effetto "100" invariato.
 
 ---
 
@@ -341,7 +341,7 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 - **Barre KPI**: si alzano di +18 punti (× power; le barre bloccate restano al loro livello), palette dal giallo al verde (`#f7e94a` → `#22a84b`).
 - **Pressione**: −6 sistolica, −4 diastolica.
 - **Battito**: stessa curva della modalità normale (§14), segue il livello.
-- ECG, BAGAI, overlay: invariati.
+- ECG, BAGAI, overlay: invariati. (v0.99g: ECG, battito e pressione ora diventano verdi, vedi §18.1.)
 - Regia: riga motore con `A ON/OFF`.
 
 ### 15.2 Evento DISCONNECTED (`disconnect`)
@@ -394,3 +394,19 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 
 ### 17.3 Test
 `tests/unit/powerconnected.test.mjs`, `tests/test_api.py::test_power_on_level`, `tests/e2e/test_20_power_connected.py`.
+
+## 18. v0.99g — Amazzonia verde anche su parametri vitali ed ECG, KPI stabile sul livello
+
+### 18.1 Amazzonia: battito, pressione, ECG verdi
+- Con `kpis.amazon` (0..1, stessa rampa morbida del resto) i colori sfumano negli stessi due verdi del trend: **battito** (numero, `bpm`, pallino) rosso `#ff3b4a` → verde chiaro `#5dff7a`; **pressione** blu `#4d7dff` → verde scuro `#0fa968`; **linea ECG** `#ff7070` → `#5dff7a`. All'uscita tornano ai colori normali. In chaos l'ECG resta arcobaleno.
+- `vitals.js`: `mixHex(a, b, t)` (esportata, usata anche da `ecg.js`); il colore delle tile è quantizzato a 1/40 per toccare il DOM solo quando cambia. Hook di test: `__viz.vitals.hr.color`, `__viz.vitals.bp.color`, `__viz.charts[1].lineColor`.
+
+### 18.2 KPI centrale stabile sul livello
+- La media delle due linee era già esattamente `m = level × 100 × power` (linee speculari); a muoversi era il **numero** del KPI. Ora (`trend.js` `_kpi`):
+  - mentre la media si muove (cue LIVELLO, W/S, rampa di power) il numero la **segue direttamente** (`round(m)`, nessun jitter, nessuna attesa dei 3 s): appena la media si sposta di più di `KPI_FOLLOW = 0.6` dal valore mostrato, si aggiorna;
+  - a media ferma, ogni ~3 s mostra `round(m)` più un jitter di **al massimo ±1** (`KPI_JITTER = 1`, prima 2), con il breve conteggio di 400 ms.
+- La molla del livello è più rapida (`LEVEL_OMEGA` 3.0, prima 2.0): un cue da 20 a 80 porta il KPI entro 1 punto in ≈ 2 s (prima fino a ~6 s, perché l'ultimo tratto sotto gli 8 punti aspettava il campione successivo).
+- Nota: dopo un POWER ON la salita resta legata alla rampa di accensione (lenta, ~13 s per il 90%).
+
+### 18.3 Test
+`tests/e2e/test_21_amazonia_vitals_kpi.py`; `test_15_trend.py::test_kpi_changes_rarely_at_steady_level` ora richiede ±1.
