@@ -3,44 +3,86 @@
   "title": "Spettacolo di prova",
   "events": [
     {
-      "id": "c_013",
-      "label": "Torna la calma",
+      "id": "c_mx3doykceff0i",
+      "label": "Inizio scena 6",
       "type": "level",
-      "value": 1
+      "value": 30
     },
     {
-      "id": "c_mx2buyly1kx5f",
+      "id": "c_mx3dpk6uyzqz4",
+      "label": "[O] non è proprio eccezionale, però mi piace [S] è il sudore della nostra terra",
+      "type": "level",
+      "value": 20
+    },
+    {
+      "file": "BAGAI 7.wav",
+      "id": "c_mx3dry50fcdyv",
+      "label": "[S] Ma at pies magner??",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 8.wav",
+      "id": "c_mx3dsxgqqh28h",
+      "label": "[O] Questa è una crescentina, giusto?",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3dqm2tvztvg",
+      "label": "[O] Il momento richiede condivisione! [S] per due tigelle... ",
+      "type": "level",
+      "value": 52
+    },
+    {
+      "file": "BAGAI 10.wav",
+      "id": "c_mx3dth1r4g13n",
+      "label": "[S] va bene, condividiamo!",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "liscio.mp3",
+      "id": "c_mx3dxprqac67j",
+      "label": "[W] Folklore! Ora!",
+      "loop": false,
+      "mode": "overlay",
+      "mouth": false,
+      "type": "audio_play",
+      "volume": 0.15
+    },
+    {
+      "id": "c_mx3dup9aslzka",
+      "label": "[O] Mi devo alzare? [E] no, puoi stare seduto",
+      "type": "level",
+      "value": 35
+    },
+    {
+      "id": "c_mx3dvf7dof86u",
       "on": true,
-      "type": "amazonia"
-    },
-    {
-      "id": "c_mx2bv1jxfcqfk",
-      "on": false,
-      "type": "amazonia"
-    },
-    {
-      "id": "c_mx2bmyd4xf7qt",
-      "on": false,
-      "type": "power"
-    },
-    {
-      "file": "polka_chinata.mkv",
-      "id": "c_011",
-      "label": "Filmato registrato",
-      "type": "video_play",
-      "volume": 1,
-      "muted": true
-    },
-    {
-      "id": "c_012",
-      "label": "Taglio del filmato",
-      "type": "video_stop"
-    },
-    {
-      "id": "c_mx2bkv2zghzki",
-      "on": false,
-      "type": "power",
+      "type": "amazonia",
       "with_prev": true
+    },
+    {
+      "id": "c_mx3dvpdxcn1lq",
+      "label": "[E] la tua supposta è giusta",
+      "type": "level",
+      "value": 20
+    },
+    {
+      "file": "BAGAI 11.wav",
+      "id": "c_mx3dwgvv5qff1",
+      "label": "[W] Un attimo! BAGAI vuole dire qualcosa!",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
     }
   ]
 }
