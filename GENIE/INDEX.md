@@ -11,7 +11,7 @@ Cruscotto animato (4 visualizzazioni) che simula dati di sensori reali, con un *
 **Precedente**: v2.0 (numerazione interna del framework) — framework di show: palco `/`, regia `/regia` (solo dark), editor `/editor`, show in `show.json`, media in `media/`, funzionamento offline (`python app.py` o `avvia-show.bat`). ECharts ora locale (nessuna CDN).
 Storico: v1.6 KPI trend in basso al centro · v1.5 oscillazioni casuali · v1.4 emoji in chaos · v1.3 pannello cervello · v1.2 molla W/S ed effetto "100" · v1.1 chaos, heartRate, overlay.
 
-> L'app è deployata come Databricks App **`test`** (https://test-2304290242148007.7.azure.databricksapps.com). Il deploy serve solo la dashboard: `media/` è gitignored e **non** viene deployato. Lo show è pensato per girare **in locale, offline**.
+> Lo show gira **in locale, offline** (`media/` è gitignored).
 
 ## Avvio in locale
 
@@ -39,14 +39,6 @@ Auto-ripetizione dei tasti (`e.repeat`) ignorata.
 
 Requisiti: Python 3 con `flask` (`requirements.txt`), Chrome installato in `%ProgramFiles%\Google\Chrome` per il .bat.
 
-## Deploy
-
-```bash
-databricks apps deploy test --source-code-path /Workspace/Users/francesco.golfieri@gruppohera.it/viz
-```
-
-> Il deploy è SEMPRE a carico dell'utente.
-
 ## File tree
 
 ```
@@ -56,7 +48,7 @@ viz/
 ├── show.json                    # Lo show (cue) — creato/modificato da /editor
 ├── show.json.bak                # Versione precedente (creata al salvataggio, gitignored)
 ├── avvia-show.bat               # Avvio spettacolo su Windows (server + Chrome palco/regia)
-├── app.yaml                     # Databricks App config (gunicorn)
+├── app.yaml                     # config gunicorn (non usata dallo show)
 ├── requirements.txt             # flask, gunicorn
 ├── .gitignore                   # media/*, *.bak, *.tmp, __pycache__, test-results, tests/.artifacts
 ├── media/                       # Audio/video/immagini dello show (gitignored, solo .gitkeep in repo)
@@ -168,5 +160,4 @@ Repo: `origin` → https://github.com/francescogolf/boloversoUltimateExperienceV
 - [x] ECharts offline: `static/vendor/echarts.min.js`, niente CDN — v2.0
 - [ ] Verificare gli FPS sul portatile dello show con GPU reale (target 60 fps; i test headless sono già a 60)
 - [ ] Tenere le immagini ≤ 4K (ogni bitmap decodificata pesa in memoria; cache di 5)
-- [ ] Test deploy come Databricks App
 - [ ] Pulizia file orfani nella home directory (app.yaml, requirements.txt, app.py, templates/, static/ vuoti)

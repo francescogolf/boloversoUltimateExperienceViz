@@ -4,12 +4,11 @@
 
 | Layer | Tecnologia | Note |
 |-------|-----------|------|
-| Server | Flask | `app.py`: routing, API show/media. Locale: `python app.py`; Databricks: Gunicorn |
+| Server | Flask | `app.py`: routing, API show/media. Locale: `python app.py` |
 | Frontend | HTML5 SPA, ES Modules | nessun bundler, nessuna dipendenza npm |
 | Charting | ECharts 5 locale | `static/vendor/echarts.min.js` (niente CDN: funziona offline) |
 | Canvas | HTML5 Canvas 2D | ECG (effetto fosforo CRT), cervello, overlay |
 | Media | elementi `<audio>`, `<video>`, `<img>` | file in `media/`, serviti da `/media/<name>` con Range |
-| Config | `app.yaml` | `command: ["gunicorn", "app:app"]` (solo Databricks) |
 | Test | unittest, `node --test`, Playwright (Python) + Chrome | vedi 05-show.md §9 |
 
 ## Server: `app.py` e `show_model.py`
