@@ -2,7 +2,7 @@
 import unittest
 
 from .helpers import (E2EBase, DEFAULT_STATE, ref_state, level, power, chaos, audio_play, audio_stop,
-                      video_play, video_stop, image_show, image_hide)
+                      video_play, video_stop, image_show)
 
 
 def mixed_show():

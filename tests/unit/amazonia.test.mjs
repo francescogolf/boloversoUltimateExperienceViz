@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { applyEvent, computeState, DEFAULT_STATE, validateEvent, describeEvent } from "../../static/js/show/state.js";
+import { applyEvent, DEFAULT_STATE, validateEvent, describeEvent } from "../../static/js/show/state.js";
 import { Sequencer } from "../../static/js/show/sequencer.js";
 import { KPIEngine, heartRateBand } from "../../static/js/engine.js";
 

@@ -14,7 +14,6 @@ Notazione: `L` = `level` (0..1, smooth), `P` = `power` (0..1), `C` = `chaos` (0.
 | `power` | `P` (0→1, smooth) | moltiplicatore globale |
 | `chaos` | `C` (0→1, smooth) | effetti chaos |
 | `throughputA` | `L×100×P + n(trendAmp) + spike(50) + wobBar` | bars (barra 3) |
-| `throughputB` | `L×100×P + n(trendAmp) + spike(50)` | — (il trend usa `sampleTrend`, vedi sotto) |
 | `heartRate` | v0.99c: banda da `heartRateBand(m)` con m = L×100×P (0→58–62, 40→60–65, 100→100–120; lineare fino a 40, poi convessa `^1.8`), oscillazione lentissima (sinusoidi ~23 s e ~61 s) dentro la banda, `+ spike(80)` in chaos, `× P` | ECG (frequenza picchi), tile battito |
 | `efficiency` | `(L×55 + 35 + n(22×cm) + spike(30)) × P + wobBar` | bars (barra 2) |
 | `load` | `(L×65 + 20 + n(20×cm) + spike(30)) × P + wobBar` | bars (barra 4) |
@@ -23,6 +22,8 @@ Notazione: `L` = `level` (0..1, smooth), `P` = `power` (0..1), `C` = `chaos` (0.
 | `saturation` | `(L×75 + 15 + n(25×cm) + spike(30)) × P + wobBar` | bars (barra 6) |
 | `flowRate` | `(L×75 + 8 + n(22×cm) + spike(25)) × P + wobBar` | bars (barra 7) |
 | `peak` | 0..1, "raggiunto il 100" (vedi sotto) | trend, bars, ECG |
+
+I sette valori delle barre (`pressure`, `efficiency`, `throughputA`, `load`, `latency`, `saturation`, `flowRate`) sono calcolati dentro `tick()` e restituiti **solo** come array `bars` (7 valori 0..100, già con barre bloccate e Amazzonia applicate): non sono più esposti come campi singoli. `tick()` restituisce `level, power, chaos, amazon, peak, heartRate, bpSys, bpDia, bars`. Le linee del trend vengono da `sampleTrend` (vedi sotto).
 
 `trendAmp` = `(2.5 + breath × 12) × P × cm` — ampiezza del rumore INDIPENDENTE dal livello.
 `breath` = `0.5 + 0.3·sin(0.4t) + 0.2·sin(0.17t)`, range 0..1, periodica (lenta). Le linee oscillano stretto (~2.5) e periodicamente si allargano (fino a ~14.5), poi tornano. Nessuna divergenza a valori alti.
@@ -84,10 +85,10 @@ Poi `app.js` fa `Object.assign(kpis, engine.live())`, così i grafici leggono se
 
 ## Wobble (oscillazioni periodiche)
 
-A intervalli casuali tra **6 e 15 s** (misurati dalla fine dell'evento precedente) parte un evento di **1.8–3.2 s** con oscillazioni extra, ben visibili, solo su **trend e barre**:
+A intervalli casuali tra **2 e 6 s** (misurati dalla fine dell'evento precedente) parte un evento di **1.2–2.5 s** con oscillazioni extra, ben visibili, solo su **trend e barre**:
 
-- **Trend**: a `throughputA/B` si somma `_wobTrend` — sinusoide 0.7–1.5 Hz + armonica, ampiezza 6–13 punti; A e B hanno fase e frequenza diverse (si muovono in modo indipendente).
-- **Barre**: a ogni tick, a ogni barra con effetto (efficiency, load, saturation, pressure, flowRate, throughputA; latency ×1.8) si somma un calcio casuale `±8–18` punti.
+- **Trend**: a `throughputA/B` si somma `_wobTrend` — sinusoide 0.7–1.5 Hz + armonica, ampiezza 9–18 punti (× `TREND_WOB_GAIN` 0.42 sulla scala ±8); A e B hanno fase e frequenza diverse (si muovono in modo indipendente).
+- **Barre**: a ogni tick, a ogni barra con effetto (efficiency, load, saturation, pressure, flowRate, throughputA; latency ×1.8) si somma un calcio casuale `±12–24` punti.
 - Inviluppo `sin²` (entra ed esce dolcemente), scalato per `power`.
 - **Non toccati**: `heartRate` (ECG) e `level` (cervello, effetto 100).
 - Scheduling in `_updateWobble()`, chiamato da `step()`. Parametri in testa a `engine.js`: `WOBBLE_GAP_MIN/MAX`, `WOBBLE_DUR_MIN/MAX`, `WOBBLE_TREND_AMP`, `WOBBLE_BARS_AMP`, `WOBBLE_FREQ`.

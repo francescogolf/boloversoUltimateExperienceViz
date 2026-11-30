@@ -106,7 +106,7 @@ Fase    Componente    Valore
 
 **Tecnologia**: ECharts 5 (bar chart)
 **Posizione**: in basso a destra (40% altezza × 1/3 larghezza)
-**KPI**: `pressure`, `efficiency`, `throughputA`, `load`, `latency` (invertita), `saturation`, `flowRate`
+**KPI**: `kpis.bars` (7 valori dal motore: `pressure`, `efficiency`, `throughputA`, `load`, `latency` (invertita), `saturation`, `flowRate`)
 **Cadenza aggiornamento**: ogni tick (500 ms); in chaos ogni frame (animazione 100 ms); al ritorno dalla pausa di rendering
 
 ### Comportamento
@@ -142,7 +142,7 @@ La palette va da `#f3b746` (giallo) a `#be2d1a` (rosso), interpolata tra le 7 ba
 - **Peak**: colori mescolati verso la palette blu→viola→rosso (`_peakColors`); da p > 0.5 la palette ruota di una posizione ogni 500 ms (shimmer).
 
 ### Variabilità
-Ampiezze del rumore (× `cm`): efficiency 22, load 20, saturation 25, latency 25, pressure 16, flowRate 22 — movimento ampio e non uniforme. Il wobble (±8–18) si somma alle barre 1, 2, 4, 5, 6, 7 e alla barra 3 (throughputA).
+Ampiezze del rumore (× `cm`): efficiency 22, load 20, saturation 25, latency 25, pressure 16, flowRate 22 — movimento ampio e non uniforme. Il wobble (±12–24) si somma alle barre 1, 2, 4, 5, 6, 7 e alla barra 3 (throughputA).
 
 ### Parametri configurabili
 - `_defaultColors()` / `_peakColors()` — palette
