@@ -12,10 +12,10 @@
 
 const SCALE = 4;              // render at 1/4 of the viewport resolution
 const PUFFS_PER_EDGE = 22;
-const REACH = 0.28;           // Amazzonia curtains reach up to this fraction of the height
+const REACH = 0.20;           // Amazzonia curtains reach up to this fraction of the height
 // Amazzonia opacity (v0.99h-2: more transparent, less covering)
-const AM_CURTAIN_A = 0.15;     // curtain alpha at the edge (was 0.30)
-const AM_PUFF_A    = 0.10;     // smoke puff alpha at its peak (was 0.22)
+const AM_CURTAIN_A = 0.10;     // curtain alpha at the edge
+const AM_PUFF_A    = 0.08;     // smoke puff alpha at its peak
 const TAU = Math.PI * 2;
 
 export class AuroraLayer {
