@@ -85,6 +85,8 @@ export class Sequencer {
             if (newS.chaos !== prevS.chaos || t === "chaos") e.setChaos(newS.chaos);
             if ((newS.amazonia !== prevS.amazonia || t === "amazonia") && typeof e.setAmazon === "function")
                 e.setAmazon(newS.amazonia);
+            if ((newS.bagai !== prevS.bagai || t === "bagai") && typeof e.setBagai === "function")
+                e.setBagai(newS.bagai);
             if (typeof e.setBarHold === "function") {
                 for (var i = 0; i < newS.bars.length; i++) {
                     var isEvBar = (t === "bar" && ev.bar === i + 1) ||
@@ -155,6 +157,7 @@ export class Sequencer {
             this.engine.setPower(s.power);
             this.engine.setChaos(s.chaos);
             if (typeof this.engine.setAmazon === "function") this.engine.setAmazon(!!s.amazonia);
+            if (typeof this.engine.setBagai === "function") this.engine.setBagai(!!s.bagai);
             if (typeof this.engine.setBarHold === "function") {
                 for (var i = 0; i < s.bars.length; i++) this.engine.setBarHold(i, s.bars[i]);
             }

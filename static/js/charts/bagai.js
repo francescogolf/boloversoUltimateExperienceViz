@@ -6,6 +6,12 @@
 // Web Audio: BagaiChart.input (GainNode) -> AnalyserNode, fed by AudioManager voices.
 // Perf: one analyser, preallocated buffers, static eye layer (glow + outer rings)
 // pre-rendered once per resize, fillRect bars; idle frames are skipped when nothing changed.
+// v0.99h:
+//   Amazzonia  eye, bars and the name/version label blend to greens (kpis.amazon).
+//   BAGAI mode the eye leaves its box and slowly takes the whole screen (fixed
+//              "stage" canvas), HAL 9000 palette with a red halo and red vignette;
+//              the bars become a strip as wide as the screen (kpis.bagai).
+//   bands      7 log-spaced audio bands (0..1, auto-gain) for the KPI bars in chaos.
 import { APP_NAME, APP_VERSION } from "../version.js";
 
 const FFT      = 2048;
@@ -18,6 +24,25 @@ const GATE_RMS   = 0.00015;     // below: bars/eye fully closed (digital silence
 const FLOOR_LOW  = 0.10;        // auto-gain floors on the normalised (0..1) bin value
 const FLOOR_HIGH = 0.06;
 const RED = "#ff3b4a", BLUE = "#4d7dff";
+const PURPLE = "#a259ff";
+const NBANDS = 7, BAND_LO = 50, BAND_HI = 8000;
+
+// eye palettes: [c1, c2, c3, c4, pupil, barsLow, barsHigh, ringFill, ringLine, glow, innerDisc]
+const PAL_NORMAL = ["#3a0a12", "#8a1420", "#d8202f", "#ff8a93", BLUE, RED, BLUE, "#151c3a", "#2a3a72", "#d8202f", "#0a0d1a"];
+const PAL_GREEN  = ["#06301a", "#0f6e3a", "#1fbf5c", "#9dffb0", "#5dff7a", "#5dff7a", "#0fa968", "#0c2a1c", "#1d6b45", "#22c55e", "#07140d"];
+const PAL_HAL    = ["#1a0000", "#5e0006", "#d10f1b", "#ff5a2e", "#ffd34d", "#ff1e2d", "#a8000f", "#202020", "#6b6b6b", "#ff1020", "#030000"];
+
+function mixHex(a, b, t) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const ch = (k) => Math.round(((pa >> k) & 255) * (1 - t) + ((pb >> k) & 255) * t);
+    return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
+function mixPal(a, b, t) { return t <= 0 ? a.slice() : a.map((c, i) => mixHex(c, b[i], t)); }
+function rgba(hex, a) {
+    const p = parseInt(hex.slice(1), 16);
+    return "rgba(" + ((p >> 16) & 255) + "," + ((p >> 8) & 255) + "," + (p & 255) + "," + a + ")";
+}
+function smooth(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
 const TAU = Math.PI * 2;
 
 export class BagaiChart {
@@ -30,6 +55,13 @@ export class BagaiChart {
         this.levelHigh = 0;
         this.active = false;
         this.eyeScale = 1;
+        this.mode = 0;                       // BAGAI-mode amount (test hook)
+        this.palette = PAL_NORMAL.slice();   // current palette (test hook)
+        this.labelColor = PURPLE;            // test hook
+        this._aq = 0;                        // Amazzonia blend, quantised 0..20
+        this.bands = new Float32Array(NBANDS);   // 0..1 per band, smoothed
+        this._bandEnv = new Float32Array(NBANDS).fill(0.08);
+        this._stageOn = false;
 
         this._envL = FLOOR_LOW; this._envH = FLOOR_HIGH;
         this._open = 0;            // smoothed gate 0..1
@@ -43,6 +75,13 @@ export class BagaiChart {
         this.ctx = this.canvas.getContext("2d");
         this.layer = document.createElement("canvas");     // static eye layer (offscreen)
         this.lctx = this.layer.getContext("2d");
+        // BAGAI mode: full-screen stage canvas above the (fading) dashboard
+        this.stage = document.createElement("canvas");
+        this.stage.setAttribute("data-testid", "bagai-stage");
+        this.stage.style.cssText = "position:fixed;left:0;top:0;width:100%;height:100%;display:none;" +
+            "pointer-events:none;z-index:950";
+        document.body.appendChild(this.stage);
+        this.sctx = this.stage.getContext("2d");
 
         // name + version overlay (bottom-left)
         this.label = document.createElement("div");
@@ -50,10 +89,12 @@ export class BagaiChart {
         this.label.style.cssText = "position:absolute;left:12px;bottom:8px;pointer-events:none;" +
             "font-family:monospace;font-weight:bold;white-space:nowrap;line-height:1;user-select:none";
         const name = document.createElement("span");
+        this.nameEl = name;
         name.textContent = APP_NAME;
         name.style.cssText = "color:#a259ff;font-size:28px;letter-spacing:4px;" +
             "text-shadow:0 0 10px rgba(162,89,255,0.55)";        // same colour as the version
         const ver = document.createElement("span");
+        this.verEl = ver;
         ver.textContent = "v" + APP_VERSION;
         ver.style.cssText = "color:#a259ff;font-size:15px;letter-spacing:2px;margin-left:10px;" +
             "text-shadow:0 0 8px rgba(162,89,255,0.55)";
@@ -90,6 +131,14 @@ export class BagaiChart {
             } catch (err) { this.input = null; this.an = null; }
         }
         this._mapBins(sr);
+        this.bandLo = new Uint16Array(NBANDS); this.bandHi = new Uint16Array(NBANDS);
+        const hz = sr / FFT;
+        for (let k = 0; k < NBANDS; k++) {
+            const a = BAND_LO * Math.pow(BAND_HI / BAND_LO, k / NBANDS);
+            const b = BAND_LO * Math.pow(BAND_HI / BAND_LO, (k + 1) / NBANDS);
+            this.bandLo[k] = Math.max(1, Math.round(a / hz));
+            this.bandHi[k] = Math.min(FFT / 2 - 1, Math.max(this.bandLo[k], Math.round(b / hz)));
+        }
         this._setup();
     }
 
@@ -119,6 +168,7 @@ export class BagaiChart {
         this.dpr = dpr;
         this.width = Math.max(1, r.width);
         this.height = Math.max(1, r.height);
+        this.boxX = r.left; this.boxY = r.top;              // box origin in the viewport
         this.canvas.width = Math.round(this.width * dpr);
         this.canvas.height = Math.round(this.height * dpr);
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -133,43 +183,77 @@ export class BagaiChart {
         this.barW = Math.max(2, this.barStep * 0.62);
         this.barX0 = m + (this.barStep - this.barW) / 2;
         this.barMin = 1;                                    // half-height at rest (2 px total)
+        // stage canvas (viewport size)
+        this.sw = Math.max(1, window.innerWidth);
+        this.sh = Math.max(1, window.innerHeight);
+        this.stage.width = Math.round(this.sw * dpr);
+        this.stage.height = Math.round(this.sh * dpr);
+        this.sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         this._renderStatic();
         this._lastKey = "";
     }
 
-    // glow + outer ring + dark disc, drawn once per resize
+    // glow + outer ring + dark disc, drawn once per resize / Amazzonia step
     _renderStatic() {
         const L = this.layer, dpr = this.dpr;
         L.width = this.canvas.width; L.height = this.canvas.height;
         const c = this.lctx;
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
         c.clearRect(0, 0, this.width, this.height);
-        const R = this.eyeR, cx = this.eyeCx, cy = this.eyeCy;
-        const g = c.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 1.55);
-        g.addColorStop(0, "rgba(216,32,47,0.30)");
-        g.addColorStop(1, "rgba(216,32,47,0)");
-        c.fillStyle = g;
-        c.beginPath(); c.arc(cx, cy, R * 1.55, 0, TAU); c.fill();
-        c.fillStyle = "#151c3a";
+        const pal = mixPal(PAL_NORMAL, PAL_GREEN, this._aq / 20);
+        this._eyeBase(c, this.eyeCx, this.eyeCy, this.eyeR, pal, 0.30);
+    }
+
+    // glow, outer ring, dark disc
+    _eyeBase(c, cx, cy, R, pal, glowA) {
+        if (glowA > 0) {
+            const g = c.createRadialGradient(cx, cy, R * 0.6, cx, cy, R * 1.55);
+            g.addColorStop(0, rgba(pal[9], glowA));
+            g.addColorStop(1, rgba(pal[9], 0));
+            c.fillStyle = g;
+            c.beginPath(); c.arc(cx, cy, R * 1.55, 0, TAU); c.fill();
+        }
+        c.fillStyle = pal[7];
         c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.fill();
         c.lineWidth = Math.max(1.5, R * 0.012);
-        c.strokeStyle = "#2a3a72";
+        c.strokeStyle = pal[8];
         c.stroke();
-        c.fillStyle = "#0a0d1a";
+        c.fillStyle = pal[10];
         c.beginPath(); c.arc(cx, cy, R * 0.857, 0, TAU); c.fill();
     }
 
-    _disc(cx, cy, r, col) {
-        const ctx = this.ctx;
-        ctx.fillStyle = col;
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill();
+    // pulsing inner rings (progressively more towards the pupil), pupil, highlight
+    _eyeCore(c, cx, cy, R, pal, e) {
+        const disc = (r, col) => { c.fillStyle = col; c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill(); };
+        disc(R * 0.743 * (1 + 0.20 * e), pal[0]);
+        disc(R * 0.543 * (1 + 0.55 * e), pal[1]);
+        disc(R * 0.343 * (1 + 0.80 * e), pal[2]);
+        disc(R * 0.149 * (1 + 1.20 * e), pal[3]);
+        disc(R * 0.052, pal[4]);
+        c.fillStyle = "rgba(242,244,255,0.28)";
+        c.beginPath(); c.arc(cx - R * 0.27, cy - R * 0.29, R * 0.092, 0, TAU); c.fill();
     }
 
-    update(kpis) {
-        const P = Math.max(0, Math.min(1, (kpis && kpis.power) == null ? 1 : kpis.power));
-        const chaosOn = ((kpis && kpis.chaos) || 0) > 0.5;
+    // bars mirrored around cy: even = low band, odd = high band
+    _bars(c, x0, st, bw, cy, bm, mn, colL, colH) {
+        const val = this.val;
+        c.fillStyle = colL;
+        for (let i = 0; i < NBARS; i += 2) { const hh = mn + val[i] * bm; c.fillRect(x0 + i * st, cy - hh, bw, hh * 2); }
+        c.fillStyle = colH;
+        for (let i = 1; i < NBARS; i += 2) { const hh = mn + val[i] * bm; c.fillRect(x0 + i * st, cy - hh, bw, hh * 2); }
+    }
 
-        // ---- analysis ----
+    _setLabel(aq) {
+        const col = mixHex(PURPLE, "#5dff7a", aq / 20);
+        if (col === this.labelColor) return;
+        this.labelColor = col;
+        const sh = "0 0 10px " + rgba(col, 0.55);
+        this.nameEl.style.color = col; this.nameEl.style.textShadow = sh;
+        this.verEl.style.color = col; this.verEl.style.textShadow = sh;
+    }
+
+    // audio analysis: bars, 7 KPI bands, eye pulse. Returns true while bars move.
+    _analyse() {
         let rl = 0, rh = 0;
         const spec = this.spec;
         if (this.an) {
@@ -217,20 +301,61 @@ export class BagaiChart {
             if (val[i] < 0.004) val[i] = 0; else moving = true;
         }
 
+        // 7 bands for the KPI bars (chaos): own auto-gain, same attack/release feel
+        const bands = this.bands, env = this._bandEnv;
+        for (let k = 0; k < NBANDS; k++) {
+            let t = 0;
+            if (this._open > 0) {
+                let s = 0;
+                const a = this.bandLo[k], b = this.bandHi[k];
+                for (let j = a; j <= b; j++) s += spec[j];
+                const v = s / (b - a + 1) / 255;
+                env[k] = Math.max(v, env[k] * 0.995, 0.08);
+                t = Math.min(1, v / env[k]) * this._open;
+            }
+            bands[k] += (t - bands[k]) * (t > bands[k] ? 0.6 : 0.2);
+            if (bands[k] < 0.003) bands[k] = 0;
+        }
+
         // eye pulse: loudness vs. its own auto-gain
         this._loudEnv = Math.max(loud, this._loudEnv * 0.995, 0.004);
         const pt = this._open > 0 ? Math.min(1, loud / this._loudEnv) : 0;
         this._pulse += (pt - this._pulse) * (pt > this._pulse ? 0.5 : 0.12);
         if (this._pulse < 0.003) this._pulse = 0;
-        const breath = 0.012 * Math.sin(performance.now() * 0.0009);   // very slow, barely visible
+        return moving;
+    }
+
+    update(kpis) {
+        const P = Math.max(0, Math.min(1, (kpis && kpis.power) == null ? 1 : kpis.power));
+        const chaosOn = ((kpis && kpis.chaos) || 0) > 0.5;
+        const am = Math.max(0, Math.min(1, (kpis && kpis.amazon) || 0));
+        const bm = Math.max(0, Math.min(1, (kpis && kpis.bagai) || 0));
+        this.mode = bm;
+
+        const moving = this._analyse();
+        const now = performance.now();
+        const breath = 0.012 * Math.sin(now * 0.0009);   // very slow, barely visible
         this.eyeScale = 1 + 0.30 * this._pulse * P + breath;
 
+        // Amazzonia: static layer + label re-rendered only when the quantised blend moves
+        const aq = Math.round(am * 20);
+        if (aq !== this._aq) { this._aq = aq; this._renderStatic(); this._lastKey = ""; }
+        this._setLabel(aq);
+
+        if (bm > 0) { this._drawStage(bm, P, now); return; }
+        if (this._stageOn) {
+            this._stageOn = false;
+            this.sctx.clearRect(0, 0, this.sw, this.sh);
+            this.stage.style.display = "none";
+            this._lastKey = "";
+        }
+
         // idle: redraw only when the (tiny) breathing / power changes the picture
-        const key = (this._pulse) + "|" + ((P * 100) | 0) + "|" + ((breath * 4000) | 0);
+        const key = (this._pulse) + "|" + ((P * 100) | 0) + "|" + ((breath * 4000) | 0) + "|" + aq;
         if (!chaosOn && !moving && key === this._lastKey) return;
         this._lastKey = chaosOn ? "chaos" : key;
 
-        // ---- draw ----
+        // ---- draw (in the box) ----
         const ctx = this.ctx, w = this.width, h = this.height;
         ctx.globalAlpha = 1;
         ctx.clearRect(0, 0, w, h);
@@ -238,45 +363,91 @@ export class BagaiChart {
         if (this.canvas.style.opacity !== op) this.canvas.style.opacity = op;
         const cx = this.eyeCx, cy = this.eyeCy, R = this.eyeR;
 
-        let c1 = "#3a0a12", c2 = "#8a1420", c3 = "#d8202f", c4 = "#ff8a93", cp = BLUE, cr = RED, cb = BLUE;
+        let pal;
         if (chaosOn) {
             const hA = (Date.now() / 20) % 360;
-            this._disc(cx, cy, R, "hsl(" + hA + ",45%,16%)");
-            this._disc(cx, cy, R * 0.857, "#0a0d1a");
-            c1 = "hsl(" + hA + ",70%,14%)";
-            c2 = "hsl(" + hA + ",70%,30%)";
-            c3 = "hsl(" + hA + ",75%,45%)";
-            c4 = "hsl(" + hA + ",80%,75%)";
-            cp = "hsl(" + ((hA + 180) % 360) + ",90%,62%)";
-            cr = "hsl(" + hA + ",85%,58%)";
-            cb = "hsl(" + ((hA + 140) % 360) + ",85%,62%)";
+            const disc = (r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fill(); };
+            disc(R, "hsl(" + hA + ",45%,16%)");
+            disc(R * 0.857, "#0a0d1a");
+            pal = ["hsl(" + hA + ",70%,14%)", "hsl(" + hA + ",70%,30%)", "hsl(" + hA + ",75%,45%)",
+                   "hsl(" + hA + ",80%,75%)", "hsl(" + ((hA + 180) % 360) + ",90%,62%)",
+                   "hsl(" + hA + ",85%,58%)", "hsl(" + ((hA + 140) % 360) + ",85%,62%)"];
         } else {
+            pal = mixPal(PAL_NORMAL, PAL_GREEN, aq / 20);
             ctx.setTransform(1, 0, 0, 1, 0, 0);
             ctx.drawImage(this.layer, 0, 0);
             ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         }
-        // inner rings pulse progressively more towards the pupil (like the reference)
-        const e = this.eyeScale - 1;
-        this._disc(cx, cy, R * 0.743 * (1 + 0.20 * e), c1);
-        this._disc(cx, cy, R * 0.543 * (1 + 0.55 * e), c2);
-        this._disc(cx, cy, R * 0.343 * (1 + 0.80 * e), c3);
-        this._disc(cx, cy, R * 0.149 * (1 + 1.20 * e), c4);
-        this._disc(cx, cy, R * 0.052, cp);
-        this._disc(cx - R * 0.27, cy - R * 0.29, R * 0.092, "rgba(242,244,255,0.28)");
-
-        // bars (mirrored around barCy)
-        const bm = this.barMax, bw = this.barW, st = this.barStep, x0 = this.barX0, by = this.barCy, mn = this.barMin;
-        ctx.fillStyle = cr;
-        for (let i = 0; i < NBARS; i += 2) {
-            const hh = mn + val[i] * bm;
-            ctx.fillRect(x0 + i * st, by - hh, bw, hh * 2);
-        }
-        ctx.fillStyle = cb;
-        for (let i = 1; i < NBARS; i += 2) {
-            const hh = mn + val[i] * bm;
-            ctx.fillRect(x0 + i * st, by - hh, bw, hh * 2);
-        }
+        this.palette = pal;
+        this._eyeCore(ctx, cx, cy, R, pal, this.eyeScale - 1);
+        this._bars(ctx, this.barX0, this.barStep, this.barW, this.barCy, this.barMax, this.barMin, pal[5], pal[6]);
         ctx.globalAlpha = 1;
+    }
+
+    // BAGAI mode: the eye moves from its box to the centre of the screen and grows,
+    // the bars stretch to a full-width strip; HAL red halo + red vignette.
+    _drawStage(bm, P, now) {
+        if (!this._stageOn) {
+            this._stageOn = true;
+            this.stage.style.display = "block";
+            this.ctx.clearRect(0, 0, this.width, this.height);   // the eye now lives on the stage
+            this._lastKey = "";
+        }
+        const t = smooth(bm);
+        const c = this.sctx, W = this.sw, H = this.sh;
+        c.globalAlpha = 1;
+        c.clearRect(0, 0, W, H);
+        c.globalAlpha = 0.28 + 0.72 * P;
+        const lerp = (a, b) => a + (b - a) * t;
+        // eye geometry: box -> centre
+        const Rt = Math.min(H * 0.31, W * 0.3);
+        const cx = lerp(this.boxX + this.eyeCx, W / 2);
+        const cy = lerp(this.boxY + this.eyeCy, H * 0.42);
+        const R = lerp(this.eyeR, Rt);
+        const pal = mixPal(mixPal(PAL_NORMAL, PAL_GREEN, this._aq / 20), PAL_HAL, t);
+        this.palette = pal;
+        this.eyeGeom = { cx, cy, R };                                    // test hook
+
+        // unsettling breathing of the red: slow, irregular, swells with the voice
+        const s = now / 1000;
+        const throb = 0.5 + 0.3 * Math.sin(s * 0.9) + 0.2 * Math.sin(s * 2.3 + 1.7);
+        const glowA = Math.min(1, (0.30 + t * (0.25 + 0.20 * throb + 0.35 * this._pulse)) * P);
+        // big red halo
+        const hr = R * (1.55 + t * (0.9 + 0.4 * this._pulse));
+        const g = c.createRadialGradient(cx, cy, R * 0.55, cx, cy, hr);
+        g.addColorStop(0, rgba(pal[9], glowA));
+        g.addColorStop(0.45, rgba(pal[9], glowA * 0.35));
+        g.addColorStop(1, rgba(pal[9], 0));
+        c.fillStyle = g;
+        c.beginPath(); c.arc(cx, cy, hr, 0, TAU); c.fill();
+        this._eyeBase(c, cx, cy, R, pal, 0);
+        // chrome-ish rim in HAL mode
+        c.lineWidth = Math.max(2, R * 0.035);
+        c.strokeStyle = "rgba(150,150,150," + (0.55 * t) + ")";
+        c.beginPath(); c.arc(cx, cy, R * 1.015, 0, TAU); c.stroke();
+        this._eyeCore(c, cx, cy, R, pal, this.eyeScale - 1);
+
+        // bars: box strip -> full width
+        const x0b = this.boxX + this.barX0 - (this.barStep - this.barW) / 2;
+        const x1b = x0b + this.barStep * NBARS;
+        const ax = lerp(x0b, W * 0.01), bx = lerp(x1b, W * 0.99);
+        const st = (bx - ax) / NBARS, bw = Math.max(2, st * 0.62);
+        const by = lerp(this.boxY + this.barCy, H * 0.87);
+        const bmx = lerp(this.barMax, H * 0.085);
+        this.barsGeom = { x0: ax, x1: bx, cy: by };                     // test hook
+        c.shadowColor = rgba(pal[9], 0.8 * t);
+        c.shadowBlur = 14 * t;
+        this._bars(c, ax + (st - bw) / 2, st, bw, by, bmx, 1, pal[5], pal[6]);
+        c.shadowBlur = 0;
+
+        // red vignette from the edges
+        const vr = Math.hypot(W, H) / 2;
+        const v = c.createRadialGradient(W / 2, H / 2, vr * 0.45, W / 2, H / 2, vr);
+        v.addColorStop(0, "rgba(120,0,8,0)");
+        v.addColorStop(1, "rgba(120,0,8," + (t * (0.35 + 0.15 * throb)) + ")");
+        c.globalAlpha = 1;
+        c.fillStyle = v;
+        c.fillRect(0, 0, W, H);
     }
 
     resize() { this._setup(); }

@@ -8,6 +8,7 @@ import { BagaiChart } from "./charts/bagai.js";
 import { TowersChart } from "./charts/towers.js";
 import { HeartRateTile, PressureTile } from "./charts/vitals.js";
 import { OverlayFX }  from "./charts/overlay.js";
+import { AuroraLayer } from "./charts/aurora.js";
 import { Sequencer }  from "./show/sequencer.js";
 import { AudioManager } from "./show/audio.js";
 import { VideoPlayer }  from "./show/video.js";
@@ -17,6 +18,8 @@ import { FpsMeter }     from "./show/fps.js";
 
 var engine  = new KPIEngine();
 var overlay = new OverlayFX();
+var aurora  = new AuroraLayer();
+var dashEl  = document.getElementById("dashboard");
 
 /* one shared AudioContext: audio unlock + BAGAI analyser + voice routing */
 var audioCtx = null;
@@ -124,9 +127,9 @@ function buildStatus() {
         total: seq.events.length,
         title: seq.title || "",
         state: { level: seq.state.level, power: seq.state.power, chaos: seq.state.chaos,
-                 amazonia: seq.state.amazonia, image: seq.state.image },
+                 amazonia: seq.state.amazonia, bagai: seq.state.bagai, image: seq.state.image },
         engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos),
-                  amazon: r2(engine.amazon), peak: r2(engine.peak),
+                  amazon: r2(engine.amazon), bagai: r2(engine.bagai), peak: r2(engine.peak),
                   barHold: engine.barHold ? engine.barHold.slice() : null },
         audio: audio.status(),
         video: video.status(),
@@ -157,7 +160,7 @@ setInterval(function() { checkAudio(); sendStatusNow(); }, STATUS_EVERY_MS);
 /* ---------------- window.__viz ---------------- */
 var readyPromise = seq.load().then(function() { fps.reset(); requestStatus(); });
 window.__viz = {
-    engine: engine, charts: charts, hearts: hearts, bagai: bagai, towers: towers, vitals: { hr: hrTile, bp: bpTile },
+    engine: engine, charts: charts, hearts: hearts, bagai: bagai, aurora: aurora, towers: towers, vitals: { hr: hrTile, bp: bpTile },
     seq: seq, audio: audio, video: video, image: image, fps: fps,
     errors: errors,
     status: buildStatus,
@@ -172,6 +175,7 @@ function manualKey(k) {
     else if (k === "p") engine.togglePower();
     else if (k === "l") engine.toggleChaos();
     else if (k === "a") engine.toggleAmazon();
+    else if (k === "b") engine.toggleBagai();
 }
 
 function toggleFullscreen() {
@@ -230,6 +234,34 @@ link.onCommand(function(m) {
     } catch (err) { addError("cmd " + m.cmd + ": " + (err && err.message || err), null); }
 });
 
+/* ---------------- KPI bars: audio-driven in chaos (v0.99h) ---------------- */
+// While chaos is on and BAGAI hears audio, the 7 KPI bars follow 7 audio bands
+// (same analyser as the bars under BAGAI); otherwise the engine values.
+var audioBars = [0, 0, 0, 0, 0, 0, 0];
+var audioBarsKpis = {};
+function barsInput(k) {
+    if ((k.chaos || 0) <= 0.5 || !bagai.active) return k;
+    var b = bagai.bands, P = k.power == null ? 1 : k.power;
+    for (var i = 0; i < 7; i++) audioBars[i] = (3 + b[i] * 97) * P;
+    Object.assign(audioBarsKpis, k);            // never mutate the engine's own bars array
+    audioBarsKpis.bars = audioBars;
+    audioBarsKpis.audioBars = true;
+    return audioBarsKpis;
+}
+
+/* ---------------- BAGAI mode: fade the dashboard out (v0.99h) ---------------- */
+// Everything but the BAGAI stage canvas (outside #dashboard) fades away, a bit ahead
+// of the eye's journey to the centre; fully hidden once the takeover is complete.
+var dashFade = -1;
+function fadeDashboard(b) {
+    var x = Math.max(0, Math.min(1, b * 1.35));
+    var q = Math.round((1 - x * x * (3 - 2 * x)) * 100);
+    if (q === dashFade) return;
+    dashFade = q;
+    dashEl.style.opacity = q === 100 ? "" : String(q / 100);
+    dashEl.style.visibility = q === 0 ? "hidden" : "";
+}
+
 /* ---------------- main loop ---------------- */
 var kpis          = engine.tick();
 var lastFrame     = 0;
@@ -261,6 +293,7 @@ function frame(ts) {
                     charts.forEach(function(c) { c.resize(); });
                     overlay.resize();
                     hearts.resize();
+                    aurora.resize();
                 }
             }
             requestStatus();
@@ -275,7 +308,7 @@ function frame(ts) {
         Object.assign(kpis, engine.live());
 
         if (!paused) {
-            if (tickDue || resumed) charts[2].update(kpis);
+            if (tickDue || resumed) charts[2].update(barsInput(kpis));
 
             if (ts - lastTrendPush >= TREND_MS) {
                 var tdt = lastTrendPush ? (ts - lastTrendPush) / 1000 : TREND_MS / 1000;
@@ -299,7 +332,7 @@ function frame(ts) {
 
             // Bars: also update on fast cadence during chaos
             if (!tickDue && (kpis.chaos || 0) > 0.5) {
-                charts[2].update(kpis);
+                charts[2].update(barsInput(kpis));
             }
 
             charts[1].update(kpis);
@@ -310,6 +343,8 @@ function frame(ts) {
             bpTile.update(kpis);
             hearts.update(kpis);
             overlay.update(kpis);
+            aurora.update(kpis);
+            fadeDashboard(kpis.bagai || 0);
         }
     } catch (err) {
         console.error("frame error:", err);
@@ -324,4 +359,5 @@ window.addEventListener("resize", function() {
     charts.forEach(function(c) { c.resize(); });
     overlay.resize();
     hearts.resize();
+    aurora.resize();
 });

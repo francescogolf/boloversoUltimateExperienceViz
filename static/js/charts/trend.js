@@ -232,6 +232,11 @@ export class TrendChart {
         } else {
             kpiStyle.fill = KPI_FILL;
         }
+        // v0.99h: in chaos the giant KPI fades out (gone once chaos is on)
+        var C = Math.max(0, Math.min(1, kpis.chaos || 0));
+        this.kpiHidden = C > 0.5;                           // test hook
+        if (C > 0.5) kpiStyle.text = "";
+        else if (C > 0.01) kpiStyle.fill = TrendChart._rgba("#ebf0ff", (peak > 0.02 ? KPI_PEAK_ALPHA : KPI_ALPHA) * (1 - 2 * C));
 
         this.chart.setOption({
             graphic: [

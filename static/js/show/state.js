@@ -18,6 +18,7 @@ export const EVENT_TYPES = {
     power:      { label: "POWER",            kind: null },
     chaos:      { label: "CHAOS",            kind: null },
     amazonia:   { label: "AMAZZONIA",        kind: null },
+    bagai:      { label: "BAGAI",            kind: null },
     disconnect: { label: "DISCONNECTED",     kind: null },
     audio_play: { label: "AUDIO ▶",     kind: "audio" },
     audio_stop: { label: "AUDIO ■",     kind: null },
@@ -38,6 +39,7 @@ export const DEFAULT_STATE = Object.freeze({
     power: true,
     chaos: false,
     amazonia: false, // green calm mode (excludes chaos)
+    bagai: false,    // HAL mode: only the BAGAI eye + full-width audio bars (excludes chaos/amazonia)
     image: null,     // file name of the image currently covering the stage
     // per-bar hold level (0..100) or null = bar free. Index 0 = bar 1.
     bars: Object.freeze([null, null, null, null, null, null, null]),
@@ -48,7 +50,7 @@ export const DEFAULT_STATE = Object.freeze({
 export const RESET_LEVEL = 30;
 
 // Events that remove a visible image (audio events and video_stop do not).
-const CLEARS_IMAGE = new Set(["level", "power", "chaos", "amazonia", "disconnect",
+const CLEARS_IMAGE = new Set(["level", "power", "chaos", "amazonia", "bagai", "disconnect",
     "video_play", "image_hide", "bar", "bar_release"]);
 
 export function kindOf(file) {
@@ -83,7 +85,8 @@ export function applyEvent(state, ev) {
         case "chaos":
             if (ev.on === true) {
                 s.chaos = true;
-                s.amazonia = false;            // the two modes exclude each other
+                s.amazonia = false;            // the modes exclude each other
+                s.bagai = false;
             } else if (ev.on === false) {
                 if (state.chaos) s.level = RESET_LEVEL;
                 s.chaos = false;
@@ -91,8 +94,13 @@ export function applyEvent(state, ev) {
             break;
         case "amazonia":
             // level is kept (selectable as in the normal mode)
-            if (ev.on === true) { s.amazonia = true; s.chaos = false; }
+            if (ev.on === true) { s.amazonia = true; s.chaos = false; s.bagai = false; }
             else if (ev.on === false) s.amazonia = false;
+            break;
+        case "bagai":
+            // v0.99h: level kept; chaos and amazonia switched off
+            if (ev.on === true) { s.bagai = true; s.chaos = false; s.amazonia = false; }
+            else if (ev.on === false) s.bagai = false;
             break;
         case "disconnect":
             // stage in DISCONNECTED mode (= power off); image removed (CLEARS_IMAGE),
@@ -167,7 +175,8 @@ export function describeEvent(ev) {
             return t + " " + (ev.on ? "ON" : "OFF") +
                 (ev.on && Number.isFinite(ev.level) ? " → " + ev.level : "");
         case "chaos":
-        case "amazonia": return t + " " + (ev.on ? "ON" : "OFF");
+        case "amazonia":
+        case "bagai": return t + " " + (ev.on ? "ON" : "OFF");
         case "audio_play":
             return t + " " + ev.file + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") +
                 (ev.loop ? ", loop" : "") + (ev.mouth === false ? ", senza bocca" : "") + ")";
@@ -195,7 +204,7 @@ export function validateEvent(ev) {
         if (!Number.isInteger(ev.value) || ev.value < 1 || ev.value > 100)
             errs.push("value deve essere un intero 1..100");
     }
-    if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia") {
+    if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia" || ev.type === "bagai") {
         if (typeof ev.on !== "boolean") errs.push("on deve essere true/false");
     }
     if (ev.type === "power" && ev.level !== undefined &&

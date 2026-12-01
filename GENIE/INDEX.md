@@ -4,7 +4,7 @@
 
 Cruscotto animato (4 visualizzazioni) che simula dati di sensori reali, con un **framework di show a cue** per lo spettacolo teatrale: una sequenza di eventi (livello, power, chaos, audio, video, immagini) eseguita con le frecce da una regia separata. Sfondo nero. I grafici sono alimentati da un motore KPI condiviso.
 
-**Stato**: v0.99g (Amazzonia verde anche su battito, pressione ed ECG; KPI centrale che raggiunge in fretta il livello e poi resta entro ±1, [05-show.md §18](05-show.md)) su v0.99f (POWER OFF più veloce fino a esattamente 0, DISCONNECTED più grande, POWER ON con livello configurabile e scritta verde CONNECTED per 6 s, [05-show.md §17](05-show.md)) su v0.99e (cuoricini su tutta la fila in basso, emoji chaos più grandi + ⛷️ 🧝‍♀️ 🚀, video che resta nero a fine, [05-show.md §16](05-show.md)) su v0.99d (modalità AMAZZONIA, evento DISCONNECTED, video senza audio, titolo TOWERS SLOPE, [05-show.md §15](05-show.md)) su v0.99c (ritocchi palco: titoli box, torri strette con scritte grandi, cerchi del cervello netti e più radi, ECG centrato, battito 58–120 legato al livello, [05-show.md §14](05-show.md)) su base v0.99b "B.A.G.A.I." — layout 1C: trend + KPI gigante (cambia ogni ~3 s) a sinistra, linee rossa/blu speculari entro ±8 dal livello; a destra BAGAI voce (occhio HAL + barrette audio), sotto battito e pressione (≈110/80); in basso torri (Garisenda e Asinelli in scala reale, ballano solo in chaos), cervello, barre, ECG. Vedi [05-show.md §12](05-show.md).
+**Stato**: v0.99h (Amazzonia con BAGAI verde, torri che oscillano ±5° coi KPI e aurora psichedelica dai bordi; chaos senza KPI gigante, con aurora arcobaleno a strappi, barre KPI guidate dall'audio e battito/pressione impazziti; nuova modalità BAGAI stile HAL 9000, tasto B, [05-show.md §19](05-show.md)) su v0.99g (Amazzonia verde anche su battito, pressione ed ECG; KPI centrale che raggiunge in fretta il livello e poi resta entro ±1, [05-show.md §18](05-show.md)) su v0.99f (POWER OFF più veloce fino a esattamente 0, DISCONNECTED più grande, POWER ON con livello configurabile e scritta verde CONNECTED per 6 s, [05-show.md §17](05-show.md)) su v0.99e (cuoricini su tutta la fila in basso, emoji chaos più grandi + ⛷️ 🧝‍♀️ 🚀, video che resta nero a fine, [05-show.md §16](05-show.md)) su v0.99d (modalità AMAZZONIA, evento DISCONNECTED, video senza audio, titolo TOWERS SLOPE, [05-show.md §15](05-show.md)) su v0.99c (ritocchi palco: titoli box, torri strette con scritte grandi, cerchi del cervello netti e più radi, ECG centrato, battito 58–120 legato al livello, [05-show.md §14](05-show.md)) su base v0.99b "B.A.G.A.I." — layout 1C: trend + KPI gigante (cambia ogni ~3 s) a sinistra, linee rossa/blu speculari entro ±8 dal livello; a destra BAGAI voce (occhio HAL + barrette audio), sotto battito e pressione (≈110/80); in basso torri (Garisenda e Asinelli in scala reale, ballano solo in chaos), cervello, barre, ECG. Vedi [05-show.md §12](05-show.md).
 
 **Precedente**: v0.99 — layout C (trend + KPI gigante semitrasparente a sx, bocca audio sotto; cervello/ECG/barre a dx), bocca audio a due linee (bassi viola / acuti ciano), trend e barre più movimentati, eventi BARRA / RILASCIA BARRA e pannello Barre in regia. Vedi [05-show.md §11](05-show.md).
 
@@ -33,6 +33,8 @@ Tasti (palco e regia):
 | W / S | livello su / giù (manuale) |
 | P | power on/off (manuale) |
 | L | chaos on/off (manuale) |
+| A | Amazzonia on/off (manuale) |
+| B | modalità BAGAI on/off (manuale) |
 | F | fullscreen (solo palco) |
 
 Auto-ripetizione dei tasti (`e.repeat`) ignorata.
@@ -81,10 +83,11 @@ viz/
 │       │   ├── ecg.js          # Sweep ECG (Canvas) — heartRate
 │       │   ├── bars.js         # Barre colorate (ECharts) — 7 KPI
 │       │   ├── brain.js        # Cervello + cerchi/emoji (Canvas, sprite) — level
-│       │   ├── bagai.js        # BAGAI voce: occhio HAL + barrette audio (Canvas, Web Audio)
+│       │   ├── bagai.js        # BAGAI voce: occhio HAL + barrette audio (Canvas, Web Audio); modalità BAGAI a tutto schermo
 │       │   ├── towers.js       # Due torri in scala reale (Canvas), ballano in chaos
 │       │   ├── vitals.js       # Battito (bpm) e pressione (mmHg)
-│       │   └── overlay.js      # Effetti chaos (Canvas full-screen)
+│       │   ├── overlay.js      # Effetti chaos (Canvas full-screen)
+│       │   └── aurora.js       # Aurora/fumo psichedelico: Amazzonia (verde) e chaos (arcobaleno a strappi)
 │       └── show/
 │           ├── state.js        # Modello puro dello show (applyEvent, computeState, validazione)
 │           ├── sequencer.js    # Cursore cue, next/prev/goto/reload, media, preload immagini

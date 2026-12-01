@@ -34,7 +34,8 @@ class TestAmazonia(E2EBase):
             self.assertTrue(p.evaluate(GREEN, c), cols)
         self.assertNotEqual(cols["trend"][0], cols["trend"][1])         # two shades
         self.assertNotEqual(cols["towers"][0], cols["towers"][1])
-        self.assertEqual(cols["angles"], [-4, 1.3])                        # towers do not move
+        # v0.99h: towers sway gently (max +-5 deg) around their real slope
+        self.assertTrue(abs(cols["angles"][0] + 4) <= 5.001 and abs(cols["angles"][1] - 1.3) <= 5.001, cols)
         self.assertTrue(set(cols["dots"]) <= {"#9dffb0", "#12863f", "#1de9b6"}, cols["dots"])
         # yellow ... green (blend may still be a hair short of 100%)
         y = int(cols["bars"][0][1:], 16)

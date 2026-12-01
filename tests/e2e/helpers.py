@@ -117,6 +117,10 @@ def amazonia(on, id=None, **kw):
     return dict(id=id or _id("am"), type="amazonia", on=on, **kw)
 
 
+def bagai(on, id=None, **kw):
+    return dict(id=id or _id("bg"), type="bagai", on=on, **kw)
+
+
 def disconnect(id=None, **kw):
     return dict(id=id or _id("dc"), type="disconnect", **kw)
 
