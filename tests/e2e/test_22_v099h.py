@@ -142,3 +142,20 @@ class TestChaosKpiAurora(E2EBase):
         self.wait(p, "!__viz.aurora.visible")
         self.wait(p, "%s.endsWith('%%')" % txt)
         self.assert_clean(p)
+
+
+class TestChaosBarsDance(E2EBase):
+    def test_bars_dance_with_continuous_music(self):
+        # regression: a per-band peak auto-gain pinned every bar near 100 with music
+        p = self.open_stage([audio_play(loop=True, id="mu"), chaos(True)])
+        self.right(p)
+        self.wait(p, AUDIO_ACTIVE, 8000)
+        self.right(p)
+        self.wait(p, "__viz.engine.chaos > 0.6", 8000)
+        p.wait_for_timeout(1500)
+        s = p.evaluate(SAMPLE, ["__viz.charts[2].chart.getOption().series[0].data.map(d => d.value)", 4000])
+        ranges = [max(r[k] for r in s) - min(r[k] for r in s) for k in range(7)]
+        self.assertGreaterEqual(sum(1 for x in ranges if x >= 20), 3, ranges)
+        means = [sum(r[k] for r in s) / len(s) for k in range(7)]
+        self.assertLess(min(means), 85, means)                       # not pinned at the top
+        self.assert_clean(p)

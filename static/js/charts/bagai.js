@@ -60,7 +60,8 @@ export class BagaiChart {
         this.labelColor = PURPLE;            // test hook
         this._aq = 0;                        // Amazzonia blend, quantised 0..20
         this.bands = new Float32Array(NBANDS);   // 0..1 per band, smoothed
-        this._bandEnv = new Float32Array(NBANDS).fill(0.08);
+        this._bandLo = new Float32Array(NBANDS).fill(1);   // per-band adaptive floor
+        this._bandHi = new Float32Array(NBANDS);            // per-band adaptive ceiling
         this._stageOn = false;
 
         this._envL = FLOOR_LOW; this._envH = FLOOR_HIGH;
@@ -301,8 +302,11 @@ export class BagaiChart {
             if (val[i] < 0.004) val[i] = 0; else moving = true;
         }
 
-        // 7 bands for the KPI bars (chaos): own auto-gain, same attack/release feel
-        const bands = this.bands, env = this._bandEnv;
+        // 7 bands for the KPI bars (chaos). Each band is normalised on its own RECENT
+        // DYNAMIC RANGE (adaptive floor and ceiling that creep towards the signal), so
+        // with continuous music the bars dance with the beats instead of sitting at ~100
+        // (a plain peak auto-gain pins every band near its maximum).
+        const bands = this.bands, lo = this._bandLo, hi = this._bandHi;
         for (let k = 0; k < NBANDS; k++) {
             let t = 0;
             if (this._open > 0) {
@@ -310,8 +314,12 @@ export class BagaiChart {
                 const a = this.bandLo[k], b = this.bandHi[k];
                 for (let j = a; j <= b; j++) s += spec[j];
                 const v = s / (b - a + 1) / 255;
-                env[k] = Math.max(v, env[k] * 0.995, 0.08);
-                t = Math.min(1, v / env[k]) * this._open;
+                lo[k] = v < lo[k] ? v : lo[k] + (v - lo[k]) * 0.015;
+                hi[k] = v > hi[k] ? v : hi[k] + (v - hi[k]) * 0.015;
+                const range = Math.max(0.06, hi[k] - lo[k]);
+                t = Math.max(0, Math.min(1, (v - lo[k]) / range)) * this._open;
+            } else {
+                lo[k] = 1; hi[k] = 0;                          // re-learn on the next sound
             }
             bands[k] += (t - bands[k]) * (t > bands[k] ? 0.6 : 0.2);
             if (bands[k] < 0.003) bands[k] = 0;
