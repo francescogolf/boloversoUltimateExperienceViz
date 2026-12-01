@@ -3,6 +3,11 @@
   "title": "Spettacolo di prova",
   "events": [
     {
+      "file": "laurea.png",
+      "id": "c_mx3ri3o940vsw",
+      "type": "image_show"
+    },
+    {
       "id": "c_mx3doykceff0i",
       "label": "Inizio scena 6",
       "type": "level",
@@ -79,6 +84,426 @@
       "file": "BAGAI 11.wav",
       "id": "c_mx3dwgvv5qff1",
       "label": "[W] Un attimo! BAGAI vuole dire qualcosa!",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3p96dz60sgc",
+      "on": false,
+      "type": "amazonia",
+      "with_prev": true
+    },
+    {
+      "file": "BAGAI 12.wav",
+      "id": "c_mx3pdg85egwwk",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "polka_chinata.mkv",
+      "id": "c_mx3oxg53bxk4y",
+      "muted": true,
+      "type": "video_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 13.wav",
+      "id": "c_mx3pep1u0mn0b",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1,
+      "with_prev": true
+    },
+    {
+      "id": "c_mx3p4hmce2o0i",
+      "type": "level",
+      "value": 45,
+      "with_prev": true
+    },
+    {
+      "id": "c_mx3oz9a727hds",
+      "type": "audio_stop"
+    },
+    {
+      "id": "c_mx3puuljv6ti2",
+      "type": "video_stop",
+      "with_prev": true
+    },
+    {
+      "file": "BAGAI 14.wav",
+      "id": "c_mx3p5ncs657db",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3p62skmockb",
+      "type": "level",
+      "value": 8
+    },
+    {
+      "id": "c_mx3p6aj5ua8m1",
+      "type": "level",
+      "value": 32
+    },
+    {
+      "id": "c_mx3p6eobbr65p",
+      "type": "level",
+      "value": 55
+    },
+    {
+      "file": "BAGAI 15 - prima parte.wav",
+      "id": "c_mx3p7d5vdve85",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1,
+      "with_prev": true
+    },
+    {
+      "id": "c_mx3p864z8hz1y",
+      "type": "level",
+      "value": 68,
+      "with_prev": true
+    },
+    {
+      "file": "BAGAI 16.wav",
+      "id": "c_mx3p7pgdaj1q4",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 17.wav",
+      "id": "c_mx3pi0rik7o4n",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3pi98oq5kmu",
+      "type": "level",
+      "value": 19,
+      "with_prev": true
+    },
+    {
+      "file": "BAGAI 18.wav",
+      "id": "c_mx3q7ofr6u24x",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3pilfo3cq4g",
+      "type": "level",
+      "value": 6
+    },
+    {
+      "id": "c_mx3piw48r2oa9",
+      "type": "level",
+      "value": 94
+    },
+    {
+      "id": "c_mx3pj1nmrah3n",
+      "type": "level",
+      "value": 15
+    },
+    {
+      "id": "c_mx3pjc56pmesk",
+      "type": "level",
+      "value": 10
+    },
+    {
+      "id": "c_mx3pjq48lhvri",
+      "type": "level",
+      "value": 4
+    },
+    {
+      "file": "BAGAI 19.wav",
+      "id": "c_mx3q7osstztz6",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3qxzt57ulzp",
+      "type": "level",
+      "value": 22
+    },
+    {
+      "id": "c_mx3r0xck0agqb",
+      "on": true,
+      "type": "amazonia"
+    },
+    {
+      "file": "BAGAI 20.wav",
+      "id": "c_mx3q7oxu4i2z1",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3qagcwebybh",
+      "type": "level",
+      "value": 5,
+      "with_prev": true
+    },
+    {
+      "id": "c_mx3qbmb025d49",
+      "type": "level",
+      "value": 75
+    },
+    {
+      "bar": 6,
+      "id": "c_mx3qe53b0lz3c",
+      "type": "bar",
+      "value": 100
+    },
+    {
+      "bar": 0,
+      "id": "c_mx3qfrwv20979",
+      "type": "bar_release"
+    },
+    {
+      "id": "c_mx3qm0fzg92cy",
+      "on": false,
+      "type": "amazonia"
+    },
+    {
+      "id": "c_mx3qhri4exoif",
+      "type": "level",
+      "value": 9
+    },
+    {
+      "file": "BAGAI 21.wav",
+      "id": "c_mx3q7p250in0d",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3r9kxhylbc0",
+      "on": true,
+      "type": "amazonia"
+    },
+    {
+      "id": "c_mx3r9bx11qyq6",
+      "type": "level",
+      "value": 50,
+      "with_prev": true
+    },
+    {
+      "id": "c_mx3qj3wfy80yv",
+      "type": "level",
+      "value": 68
+    },
+    {
+      "id": "c_mx3rax2qfs90g",
+      "type": "level",
+      "value": 50
+    },
+    {
+      "id": "c_mx3rb1x8dl2iw",
+      "on": false,
+      "type": "amazonia",
+      "with_prev": true
+    },
+    {
+      "file": "BAGAI 22.wav",
+      "id": "c_mx3q7p6s899ji",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 23.wav",
+      "id": "c_mx3q7pb91isiv",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 24.wav",
+      "id": "c_mx3rijgvbjmur",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 25.wav",
+      "id": "c_mx3rijlrem5dl",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 26.wav",
+      "id": "c_mx3rijqtqkey3",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 27.wav",
+      "id": "c_mx3rijvaoaczt",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 29.wav",
+      "id": "c_mx3rijzy2k8cb",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3rod6ifs36m",
+      "type": "level",
+      "value": 4,
+      "with_prev": true
+    },
+    {
+      "id": "c_mx3ronzjk2x6v",
+      "type": "level",
+      "value": 3
+    },
+    {
+      "id": "c_mx3rosl1uaiyh",
+      "type": "level",
+      "value": 2
+    },
+    {
+      "id": "c_mx3rpdsjkd22v",
+      "type": "level",
+      "value": 95
+    },
+    {
+      "file": "relax.mp3",
+      "id": "c_mx3rr70xfs643",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx3rrgr1fj6pa",
+      "on": true,
+      "type": "chaos"
+    },
+    {
+      "id": "c_mx3rrl6qwumku",
+      "on": false,
+      "type": "chaos"
+    },
+    {
+      "file": "BAGAI 30.wav",
+      "id": "c_mx3rik4mzqdyx",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 31.wav",
+      "id": "c_mx3rikfigqsh5",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 32.wav",
+      "id": "c_mx4w59n2gjj3k",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "id": "c_mx4w4c5i6dtxx",
+      "on": true,
+      "type": "bagai"
+    },
+    {
+      "file": "BAGAI 33.wav",
+      "id": "c_mx4w59seskuaq",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1,
+      "with_prev": true
+    },
+    {
+      "file": "BAGAI 34.wav",
+      "id": "c_mx4w59xjj6fkp",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 35.wav",
+      "id": "c_mx4w5a1tlrhtx",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 37.wav",
+      "id": "c_mx4w5acmntz3w",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 38.wav",
+      "id": "c_mx4w5agwbv1qe",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 39.wav",
+      "id": "c_mx4w5alpcjikt",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 40.wav",
+      "id": "c_mx4w5aq3tpam9",
+      "loop": false,
+      "mode": "overlay",
+      "type": "audio_play",
+      "volume": 1
+    },
+    {
+      "file": "BAGAI 41.wav",
+      "id": "c_mx4w5auhwzycs",
       "loop": false,
       "mode": "overlay",
       "type": "audio_play",
