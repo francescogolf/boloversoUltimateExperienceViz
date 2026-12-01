@@ -117,6 +117,10 @@ def amazonia(on, id=None, **kw):
     return dict(id=id or _id("am"), type="amazonia", on=on, **kw)
 
 
+def bagai(on, id=None, **kw):
+    return dict(id=id or _id("bg"), type="bagai", on=on, **kw)
+
+
 def disconnect(id=None, **kw):
     return dict(id=id or _id("dc"), type="disconnect", **kw)
 
@@ -125,7 +129,7 @@ def image_hide(id=None, **kw):
     return dict(id=id or _id("ih"), type="image_hide", **kw)
 
 
-DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "amazonia": False, "image": None, "bars": [None] * 7}
+DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "amazonia": False, "bagai": False, "image": None, "bars": [None] * 7}
 
 
 def ref_state(events, cursor):

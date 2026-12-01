@@ -13,8 +13,14 @@ const GROUND = "#2a3a72";
 const LABEL = "#8fa3d6";
 const TITLE_SPACE = 26;    // px kept free at the top for the box title (HTML overlay)
 const CHAOS_RATE = 1.6;    // 1/s, rampa di ingresso/uscita
-// Amazzonia (v0.99d): towers stay still, they only turn green
+// Amazzonia (v0.99d): towers turn green.
+// v0.99h: in Amazzonia they also sway very gently (max +-SWAY_MAX degrees) following
+// the KPI changes: each tower leans with the deviation of "its" bars from their slow mean.
 const G_GREEN = "#5dff7a", A_GREEN = "#0fa968";
+const SWAY_MAX  = 5;       // gradi
+const SWAY_EMA  = 4;       // s, slow mean of the bars
+const SWAY_GAIN = 7;       // punti di deviazione per ~76% dello swing (tanh)
+const SWAY_RATE = 1.4;     // 1/s, inseguimento morbido del target
 
 function mixHex(a, b, t) {
     const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
@@ -39,6 +45,8 @@ export class TowersChart {
         this.colG = G_COL; this.colA = A_COL;     // test hooks: current colours
         this._dirty = true;
         this._last = 0;
+        this.swayG = 0; this.swayA = 0;           // Amazzonia sway [deg] (test hooks)
+        this._emaG = null; this._emaA = null;
         this._setup();
     }
 
@@ -110,6 +118,31 @@ export class TowersChart {
         ctx.fillText(info, x, y + this.fs * 1.25);
     }
 
+    // Amazzonia sway: lean with the KPI changes (bars 1-3 -> Garisenda, 5-7 -> Asinelli)
+    _sway(kpis, am, dt, t) {
+        const bars = kpis && kpis.bars;
+        let tG = 0, tA = 0;
+        if (bars && bars.length >= 7) {
+            const g = (bars[0] + bars[1] + bars[2]) / 3, a = (bars[4] + bars[5] + bars[6]) / 3;
+            if (this._emaG === null) { this._emaG = g; this._emaA = a; }
+            const k = dt > 0 ? 1 - Math.exp(-dt / SWAY_EMA) : 0;
+            this._emaG += (g - this._emaG) * k;
+            this._emaA += (a - this._emaA) * k;
+            if (am > 0) {
+                // KPI deviation + a slow breath so they never freeze
+                tG = am * (0.8 * Math.tanh((g - this._emaG) / SWAY_GAIN) + 0.2 * Math.sin(t * 0.7));
+                tA = am * (0.8 * Math.tanh((a - this._emaA) / SWAY_GAIN) + 0.2 * Math.sin(t * 0.55 + 2));
+            }
+        }
+        const r = dt > 0 ? 1 - Math.exp(-SWAY_RATE * dt) : 0;
+        const clamp = (x) => Math.max(-SWAY_MAX, Math.min(SWAY_MAX, x));
+        this.swayG = clamp(this.swayG + (tG * SWAY_MAX - this.swayG) * r);
+        this.swayA = clamp(this.swayA + (tA * SWAY_MAX - this.swayA) * r);
+        if (am === 0 && Math.abs(this.swayG) < 0.01 && Math.abs(this.swayA) < 0.01) {
+            this.swayG = 0; this.swayA = 0;          // exact rest pose
+        }
+    }
+
     update(kpis) {
         const P = Math.max(0, Math.min(1, (kpis && kpis.power) == null ? 1 : kpis.power));
         const target = ((kpis && kpis.chaos) || 0) > 0.5 ? 1 : 0;
@@ -127,7 +160,9 @@ export class TowersChart {
         const pq = Math.round(P * 50);       // power quantised: redraw only on visible change
         const am = Math.max(0, Math.min(1, (kpis && kpis.amazon) || 0));
         const aq = Math.round(am * 50);      // Amazzonia quantised, same idea
-        if (a === 0 && !this._dirty && pq === this._power && aq === this._amz) {
+        this._sway(kpis, am, dt, now / 1000);
+        const swaying = this.swayG !== 0 || this.swayA !== 0;
+        if (a === 0 && !swaying && !this._dirty && pq === this._power && aq === this._amz) {
             if (this.angleG !== G_ANGLE) this._dirty = true; else return;
         }
         this._power = pq;
@@ -135,7 +170,7 @@ export class TowersChart {
         this._dirty = false;
 
         const t = now / 1000;
-        let aG = G_ANGLE, aA = A_ANGLE, sG = 1, sA = 1, dxG = 0, dxA = 0;
+        let aG = G_ANGLE + this.swayG, aA = A_ANGLE + this.swayA, sG = 1, sA = 1, dxG = 0, dxA = 0;
         let colG = aq ? mixHex(G_COL, G_GREEN, aq / 50) : G_COL;
         let colA = aq ? mixHex(A_COL, A_GREEN, aq / 50) : A_COL;
         if (a > 0) {

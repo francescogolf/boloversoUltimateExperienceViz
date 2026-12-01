@@ -167,7 +167,8 @@ function renderStatus(s) {
     setText($("show-title"), s.title || "(senza titolo)");
     const e = s.engine || {};
     setText($("engine"), "L " + Math.round((e.level || 0) * 100) + "  P " + (e.power > 0.5 ? "ON" : "OFF") +
-        "  C " + (e.chaos > 0.5 ? "ON" : "OFF") + "  A " + (e.amazon > 0.5 ? "ON" : "OFF"));
+        "  C " + (e.chaos > 0.5 ? "ON" : "OFF") + "  A " + (e.amazon > 0.5 ? "ON" : "OFF") +
+        "  B " + (e.bagai > 0.5 ? "ON" : "OFF"));
     setHidden($("audio-warning"), s.audioUnlocked !== false);
     setHidden($("render-paused"), !s.renderPaused);
     setHidden($("render-ok"), !!s.renderPaused);
@@ -369,7 +370,7 @@ document.addEventListener("keydown", (e) => {
     else if (e.key === "ArrowLeft") { e.preventDefault(); send("prev"); }
     else {
         const k = e.key.toLowerCase();
-        if (["w", "s", "p", "l", "a"].includes(k)) send({ cmd: "key", key: k });
+        if (["w", "s", "p", "l", "a", "b"].includes(k)) send({ cmd: "key", key: k });
     }
 });
 

@@ -16,6 +16,34 @@ export function mixHex(a, b, t) {
 const HR_EVERY_MS = 1500;
 const BP_EVERY_MS = 2000;
 
+// Chaos (v0.99h): values change several times a second (random 120..420 ms) and go
+// absurd; sometimes they become letters, rarely a random emoji.
+const CHAOS_MIN_MS = 120, CHAOS_MAX_MS = 420;
+const P_LETTERS = 0.22, P_EMOJI = 0.06;
+const CHAOS_EMOJI = ["🤯", "👽", "🦄", "🍕", "🐙", "💀", "🔥", "🌈", "🤡", "🦖", "🍌", "👻", "🎲", "🧨"];
+const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+export function chaosToken(maxLen) {
+    const r = Math.random();
+    if (r < P_EMOJI) return pick(CHAOS_EMOJI);
+    if (r < P_EMOJI + P_LETTERS) {
+        let s = "";
+        const n = 1 + Math.floor(Math.random() * Math.min(3, maxLen));
+        for (let i = 0; i < n; i++) s += pick(LETTERS);
+        return s;
+    }
+    const k = Math.random();
+    let v;
+    if (k < 0.15) v = -Math.floor(Math.random() * 999);              // negative
+    else if (k < 0.25) v = 0;
+    else if (k < 0.40) v = (Math.random() * 10).toFixed(1);           // tiny decimal
+    else if (k < 0.75) v = 200 + Math.floor(Math.random() * 800);     // way too high
+    else v = Math.floor(Math.random() * Math.pow(10, maxLen));        // anything
+    return String(v).slice(0, maxLen);
+}
+const chaosDelay = () => CHAOS_MIN_MS + Math.random() * (CHAOS_MAX_MS - CHAOS_MIN_MS);
+
 class Tile {
     constructor(container, color, green, unit) {
         this.container = container;
@@ -85,6 +113,7 @@ export class HeartRateTile extends Tile {
         this._bpm = 70;
         this._beatAt = 0;
         this._dotOn = false;
+        this._chaos = false;
         this.resize();
     }
 
@@ -109,8 +138,19 @@ export class HeartRateTile extends Tile {
             if (this._dotOn) { this._dotOn = false; this.dot.style.opacity = "0.15"; }
             return;
         }
+        const chaosOn = ((kpis && kpis.chaos) || 0) > 0.5;
+        if (chaosOn !== this._chaos) { this._chaos = chaosOn; this._lastAt = -1e9; }
+        if (chaosOn) {
+            if (now >= this._lastAt) {
+                this._lastAt = now + chaosDelay();
+                const tok = chaosToken(4);
+                this._set(tok);
+                const n = parseFloat(tok);
+                if (n > 0) this._bpm = Math.min(240, n);
+            }
+        }
         const hr = +(kpis && kpis.heartRate);
-        if (hr > 0 && now - this._lastAt >= HR_EVERY_MS) {
+        if (!chaosOn && hr > 0 && now - this._lastAt >= HR_EVERY_MS) {
             this._lastAt = now;
             this._bpm = hr;
             this._set(String(Math.round(hr)));
@@ -126,6 +166,7 @@ export class PressureTile extends Tile {
     constructor(container) {
         super(container, BLUE, GREEN_DEEP, "mmHg");
         this._lastAt = -1e9;
+        this._chaos = false;
         this.resize();
     }
 
@@ -142,6 +183,14 @@ export class PressureTile extends Tile {
         if (P < 0.5) {
             this._set("--/--");
             this._lastAt = -1e9;
+            return;
+        }
+        const chaosOn = ((kpis && kpis.chaos) || 0) > 0.5;
+        if (chaosOn !== this._chaos) { this._chaos = chaosOn; this._lastAt = -1e9; }
+        if (chaosOn) {
+            if (now < this._lastAt) return;
+            this._lastAt = now + chaosDelay();
+            this._set(Math.random() < P_EMOJI / 2 ? pick(CHAOS_EMOJI) : chaosToken(4) + "/" + chaosToken(4));
             return;
         }
         if (now - this._lastAt < BP_EVERY_MS) return;

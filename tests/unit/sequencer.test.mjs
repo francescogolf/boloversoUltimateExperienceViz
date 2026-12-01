@@ -176,7 +176,7 @@ test("undo level/power/chaos applies the full computed state", async () => {
     f.calls.length = 0;
     f.seq.prev();
     assert.deepEqual(sets(f.calls), [["setLevel", 0.8], ["setPower", true], ["setChaos", true]]);
-    assert.deepEqual(f.seq.state, { level: 80, power: true, chaos: true, amazonia: false, image: null, bars: NOBARS });
+    assert.deepEqual(f.seq.state, { level: 80, power: true, chaos: true, amazonia: false, bagai: false, image: null, bars: NOBARS });
     f.calls.length = 0;
     f.seq.prev(); f.seq.prev();
     assert.deepEqual(sets(f.calls).slice(-3).map((c) => c[1]), [0.5, true, false]);
@@ -256,7 +256,7 @@ test("goto applies full state and stops all media", async () => {
     ]);
     f.seq.goto(2);
     assert.equal(f.seq.cursor, 2);
-    assert.deepEqual(f.seq.state, { level: 70, power: true, chaos: false, amazonia: false, image: "p.png", bars: NOBARS });
+    assert.deepEqual(f.seq.state, { level: 70, power: true, chaos: false, amazonia: false, bagai: false, image: "p.png", bars: NOBARS });
     assert.ok(names(f.calls).includes("audio.stopAll"));
     assert.ok(names(f.calls).includes("video.stop"));
     assert.ok(!names(f.calls).includes("audio.play"));

@@ -9,7 +9,7 @@ EXT = {
 
 # Event type -> media kind (None when the event carries no file).
 EVENT_KINDS = {
-    "level": None, "power": None, "chaos": None, "amazonia": None, "disconnect": None,
+    "level": None, "power": None, "chaos": None, "amazonia": None, "bagai": None, "disconnect": None,
     "audio_play": "audio", "audio_stop": None,
     "video_play": "video", "video_stop": None,
     "image_show": "image", "image_hide": None,
@@ -56,7 +56,7 @@ def validate_event(ev):
         v = ev.get("value")
         if not _is_int(v) or v < 1 or v > 100:
             errs.append("value deve essere un intero 1..100")
-    if t in ("power", "chaos", "amazonia") and not isinstance(ev.get("on"), bool):
+    if t in ("power", "chaos", "amazonia", "bagai") and not isinstance(ev.get("on"), bool):
         errs.append("on deve essere true/false")
     if t == "power" and "level" in ev:
         lv = ev["level"]

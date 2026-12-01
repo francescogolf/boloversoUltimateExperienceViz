@@ -63,7 +63,7 @@ function defaultEvent(type) {
     const ev = { id: newEventId(), type };
     const kind = EVENT_TYPES[type].kind;
     if (type === "level") ev.value = 50;
-    if (type === "power" || type === "chaos" || type === "amazonia") ev.on = true;
+    if (type === "power" || type === "chaos" || type === "amazonia" || type === "bagai") ev.on = true;
     if (type === "power") ev.level = 30;
     if (type === "audio_play") { ev.mode = "overlay"; ev.volume = 1; ev.loop = false; }
     if (type === "video_play") ev.volume = 1;
@@ -98,7 +98,7 @@ function describe(ev) {
     switch (ev.type) {
         case "level": return m.label + " " + ev.value;
         case "power": return m.label + " " + (ev.on ? "ON" : "OFF") + (ev.on && ev.level !== undefined ? " → " + ev.level : "");
-        case "chaos": case "amazonia": return m.label + " " + (ev.on ? "ON" : "OFF");
+        case "chaos": case "amazonia": case "bagai": return m.label + " " + (ev.on ? "ON" : "OFF");
         case "audio_play": return m.label + " " + (ev.file || "(nessun file)") + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") + (ev.loop ? ", loop" : "") + ")";
         case "bar": return m.label + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : m.label + " " + ev.bar;
@@ -237,7 +237,7 @@ function renderForm() {
         form.appendChild(field("VALORE (0..100)", sliderPair(
             () => ev.value, (v) => edit((e) => { e.value = v; }), 0, 100, 1, "f-value", "f-value-range", (x) => Number(x))));
     }
-    if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia") form.appendChild(field("STATO", onOff(ev)));
+    if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia" || ev.type === "bagai") form.appendChild(field("STATO", onOff(ev)));
     if (ev.type === "power" && ev.on) {
         form.appendChild(field("LIVELLO ALL'ACCENSIONE (1..100)", sliderPair(
             () => (ev.level === undefined ? 30 : ev.level), (v) => edit((e) => { e.level = v; }),

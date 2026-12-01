@@ -123,7 +123,8 @@ export class BarsChart {
         this.colors = colors;                                // test hook
         var vals = kpis.bars;                                // 7 values from the engine
         this.chart.setOption({
-            animationDuration: chaosOn ? 100 : 450,
+            // audio-driven (chaos + audio, v0.99h): no tween, the bars follow the sound
+            animationDuration: kpis.audioBars ? 0 : chaosOn ? 100 : 450,
             series: [{
                 data: this._barData(vals, colors, chaosOn),
                 label: {

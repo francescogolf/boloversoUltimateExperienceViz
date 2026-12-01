@@ -40,6 +40,7 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | `audio_stop` | — | ferma TUTTI gli audio, secco |
 | `video_play` | `file` (.mkv .mp4 .webm), `volume` 0..1 (default 1), `muted` (facoltativo, `true` = senza audio, v0.99d), `end` (`close` default / `hold`, v0.99e, §16.3) | sostituisce un eventuale video in corso; con `muted` il video è muto e l'audio in corso continua in sottofondo |
 | `amazonia` | `on` true/false (v0.99d) | modalità Amazzonia (§15); esclude chaos |
+| `bagai` | `on` true/false (v0.99h) | modalità BAGAI (§19.3): solo occhio HAL + barra audio; esclude chaos e amazonia |
 | `disconnect` | — (v0.99d) | grafici in modalità DISCONNECTED (= power off), toglie video e immagine; l'audio continua |
 | `video_stop` | — | |
 | `image_show` | `file` (.png .jpg .jpeg .webp .gif) | schermo nero + immagine (contain), copre tutto |
@@ -410,3 +411,26 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 
 ### 18.3 Test
 `tests/e2e/test_21_amazonia_vitals_kpi.py`; `test_15_trend.py::test_kpi_changes_rarely_at_steady_level` ora richiede ±1.
+
+## 19. v0.99h — Amazzonia psichedelica, chaos audio-reattivo, modalità BAGAI
+
+### 19.1 Amazzonia
+- **BAGAI in verde** (`bagai.js`): occhio (anelli, pupilla, alone, cerchio esterno), barrette audio e scritta `B.A.G.A.I. v0.99` sfumano con `kpis.amazon` (palette `PAL_NORMAL` → `PAL_GREEN`, blend quantizzato a 1/20; il layer statico dell'occhio viene ridisegnato solo quando il blend cambia). Hook: `__viz.bagai.palette`, `__viz.bagai.labelColor`.
+- **Torri che oscillano** (`towers.js` `_sway`): in Amazzonia ogni torre si inclina di **al massimo ±5°** (`SWAY_MAX`) attorno alla sua pendenza reale, seguendo le variazioni dei KPI: Garisenda la deviazione della media delle barre 1–3 dalla loro media lenta (EMA 4 s), Asinelli le barre 5–7 (`tanh`, più un respiro lento del 20% per non fermarsi mai), inseguite con una molla morbida (`SWAY_RATE` 1.4/s). All'uscita tornano esattamente alla posa reale. Hook: `__viz.towers.swayG/swayA`.
+- **Aurora / fumo psichedelico** (`static/js/charts/aurora.js`, `AuroraLayer`): canvas fisso a tutto schermo (z-index 990, `mix-blend-mode: screen`, quindi schiarisce soltanto), disegnato a 1/4 della risoluzione e ingrandito dal browser (morbido e poco costoso). Dal bordo **inferiore salgono** e da quello **superiore scendono**: 3 tende ondulate per bordo, con gradiente che svanisce verso il centro (arrivano fino a ~34% dell'altezza), più 22 sbuffi di fumo per bordo che nascono sul bordo, salgono o scendono, si allargano e svaniscono. Le tinte ruotano fra verde, turchese e viola. Intensità = `kpis.amazon` (attenuata con power off); a 0 il canvas è nascosto e non si disegna nulla. Hook: `__viz.aurora.visible`, `.frames`.
+
+### 19.2 Chaos
+- **Barre KPI guidate dall'audio** (`app.js` `barsInput`): in chaos, quando BAGAI sente audio (`bagai.active`, quindi un `audio_play` con bocca attiva), le 7 barre seguono 7 bande audio log-spaziate 50 Hz–8 kHz (`bagai.bands`, 0..1). Ogni banda è normalizzata sulla **propria escursione dinamica recente** (minimo e massimo adattivi che si avvicinano al segnale dell'1,5% per frame, escursione minima 0,06): con musica continua le barre ballano sui colpi invece di restare incollate a ~100, come succedeva con un semplice auto-gain sul picco: valore `(3 + 97·banda)·power`, aggiornato ogni frame senza animazione ECharts (`animationDuration: 0`). Senza audio restano le barre chaos del motore.
+- **Battito e pressione impazziti** (`vitals.js`): in chaos cambiano ogni 120–420 ms (casuale) con valori assurdi (negativi, 0, decimali minuscoli, centinaia, numeri qualsiasi fino a 4 cifre); a volte diventano lettere (1–3, `P_LETTERS` 22%) e raramente un'emoji casuale (`P_EMOJI` 6%; per la pressione l'intera scritta diventa un'emoji nel 3% dei casi, altrimenti `token/token`). All'uscita da chaos tornano subito ai valori normali.
+
+- **Niente KPI gigante** (`trend.js`): entrando in chaos il numero semitrasparente al centro del grafico a linee sfuma (alfa × (1 − 2·chaos)) e sopra metà rampa sparisce (testo vuoto); all'uscita ricompare. Hook: `__viz.charts[0].kpiHidden`.
+- **Aurora folle** (`aurora.js` `_chaos`, intensità `kpis.chaos`): stesso canvas dell'Amazzonia, ma molto più discontinua, folle e colorata: tutto lo spettro che ruota veloce, 4 tende per bordo spezzate in segmenti di 6 px (a bassa risoluzione) con buchi e altezze che cambiano ~7 volte al secondo e alfa stroboscopico, 30 sbuffi più veloci che cambiano colore e sfarfallano, e lampi improvvisi (90–250 ms) a tutta larghezza da un bordo. Hook: `__viz.aurora.chaosIntensity`.
+
+### 19.3 Modalità BAGAI (evento `bagai` on/off, tasto live **B** su palco e regia)
+- Stato: campo `bagai` (default `false`). Come per Amazzonia il livello non viene toccato; `bagai ON` spegne chaos e amazonia, e `chaos ON` / `amazonia ON` spengono bagai (le tre modalità si escludono). Rimuove un'eventuale immagine (`CLEARS_IMAGE`). Motore: `setBagai(on)`, `toggleBagai()`, `bagai` 0..1 con rampa **lenta** (`BAGAI_RATE` 0.45/s: metà strada in ~1.5 s, completa in ~8–10 s), esposto in `live()`/`tick()` e nello status della regia (`B ON/OFF`).
+- Palco: la dashboard (`#dashboard`, tutti gli altri grafici, titoli e scritte compresa `B.A.G.A.I.`) sfuma un po' in anticipo sull'occhio e a fine corsa diventa `visibility: hidden`. L'occhio di BAGAI passa su un canvas fisso a tutto schermo (`bagai.stage`, z-index 950, sotto video e immagini) e si sposta con smoothstep dal suo box al centro (`R` fino a `min(31% H, 30% W)`); le barrette audio diventano una striscia larga **tutto lo schermo** in basso (1%–99% della larghezza).
+- Stile HAL 9000: palette `PAL_HAL` (anelli rosso scuro → rosso vivo, nucleo arancio-giallo, cerchio esterno grigio con bordo cromato), grande alone rosso che "respira" lentamente e irregolarmente e si gonfia con la voce, barrette rosse con bagliore, vignettatura rossa dai bordi. Nessun testo.
+- All'uscita tutto torna al suo posto con la stessa rampa. Hook: `__viz.bagai.mode`, `.eyeGeom`, `.barsGeom`, `._stageOn`.
+
+### 19.4 Test
+`tests/unit/bagai.test.mjs`, `tests/e2e/test_22_v099h.py` (anche KPI nascosto e aurora in chaos); `test_18_amazonia.py` ora accetta le torri entro ±5° dalla posa reale.

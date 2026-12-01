@@ -25,6 +25,8 @@ const AMAZON_RATE    = 1.2;
 const AMAZON_BG_CUT  = 0.35;      // fast background noise of the trend: -35%
 const AMAZON_BAR_UP  = 18;        // bars rise by this many points
 const AMAZON_BP      = [6, 4];    // blood pressure drop (sys, dia) [mmHg]
+// BAGAI mode (v0.99h): slow, unsettling takeover by the BAGAI eye (~8 s).
+const BAGAI_RATE     = 0.45;
 const PEAK_RATE_ON   = 4.0;       // peak glow fades in fast (~0.5s)
 const PEAK_RATE_OFF  = 1.5;       // ...and out a bit slower
 
@@ -96,6 +98,8 @@ export class KPIEngine {
         this.targetChaos = 0;
         this.amazon = 0;            // 0..1, smooth "Amazzonia" intensity
         this.targetAmazon = 0;
+        this.bagai = 0;             // 0..1, smooth "BAGAI" takeover
+        this.targetBagai = 0;
         this.peak = 0;              // 0..1, smooth "at 100" intensity
         this._peakOn = false;
         this._wob = null;           // active wobble event (or null)
@@ -156,7 +160,8 @@ export class KPIEngine {
             this.targetLevel = 0.3;
         } else {
             this.targetChaos = 1;
-            this.targetAmazon = 0;           // the two modes exclude each other
+            this.targetAmazon = 0;           // the modes exclude each other
+            this.targetBagai = 0;
         }
     }
 
@@ -167,6 +172,18 @@ export class KPIEngine {
         } else {
             this.targetAmazon = 1;
             this.targetChaos = 0;
+            this.targetBagai = 0;
+        }
+    }
+
+    // Live key B: BAGAI mode on/off (level untouched).
+    toggleBagai() {
+        if (this.targetBagai > 0.5) {
+            this.targetBagai = 0;
+        } else {
+            this.targetBagai = 1;
+            this.targetChaos = 0;
+            this.targetAmazon = 0;
         }
     }
 
@@ -193,6 +210,10 @@ export class KPIEngine {
 
     setAmazon(on) {
         this.targetAmazon = on ? 1 : 0;
+    }
+
+    setBagai(on) {
+        this.targetBagai = on ? 1 : 0;
     }
 
     // Hold bar i0 (0..6) at value 0..100, or release it with null.
@@ -295,6 +316,8 @@ export class KPIEngine {
             this.targetChaos > 0.5 ? CHAOS_RATE_ON : CHAOS_RATE_OFF);
         this.amazon = ease(this.amazon, this.targetAmazon, AMAZON_RATE);
         if (Math.abs(this.amazon - this.targetAmazon) < 0.001) this.amazon = this.targetAmazon;
+        this.bagai = ease(this.bagai, this.targetBagai, BAGAI_RATE);
+        if (Math.abs(this.bagai - this.targetBagai) < 0.001) this.bagai = this.targetBagai;
 
         // peak ("reached 100"): hysteresis on level, only when powered
         if (this._peakOn) {
@@ -314,6 +337,7 @@ export class KPIEngine {
             power: this.power,
             chaos: this.chaos,
             amazon: this.amazon,
+            bagai: this.bagai,
             peak:  this.peak,
             connected: this.isConnecting(),
         };
@@ -432,6 +456,7 @@ export class KPIEngine {
             power:       P,
             chaos:       C,
             amazon:      Am,
+            bagai:       this.bagai,
             peak:        this.peak,
             heartRate:   this._heartRate(L, P, spike),
             bpSys, bpDia,
