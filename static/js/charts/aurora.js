@@ -12,7 +12,10 @@
 
 const SCALE = 4;              // render at 1/4 of the viewport resolution
 const PUFFS_PER_EDGE = 22;
-const REACH = 0.34;           // curtains reach up to this fraction of the height
+const REACH = 0.28;           // Amazzonia curtains reach up to this fraction of the height
+// Amazzonia opacity (v0.99h-2: more transparent, less covering)
+const AM_CURTAIN_A = 0.15;     // curtain alpha at the edge (was 0.30)
+const AM_PUFF_A    = 0.10;     // smoke puff alpha at its peak (was 0.22)
 const TAU = Math.PI * 2;
 
 export class AuroraLayer {
@@ -111,7 +114,7 @@ export class AuroraLayer {
                 const reach = h * REACH * (0.55 + 0.45 * Math.sin(t * 0.17 + kk));
                 const edge = top ? 0 : h;
                 const g = c.createLinearGradient(0, edge, 0, top ? reach : h - reach);
-                const a = 0.30 * I;
+                const a = AM_CURTAIN_A * I;
                 g.addColorStop(0, "hsla(" + hue + ",95%,55%," + a + ")");
                 g.addColorStop(0.5, "hsla(" + ((hue + 40) % 360) + ",90%,50%," + (a * 0.45) + ")");
                 g.addColorStop(1, "hsla(" + ((hue + 80) % 360) + ",90%,45%,0)");
@@ -143,7 +146,7 @@ export class AuroraLayer {
             p.y += p.vy * dt;
             const u = p.age / p.life;                         // 0..1
             const r = p.r0 * (1 + 2.2 * u);
-            const a = 0.22 * I * Math.sin(Math.PI * u);       // fade in, fade out
+            const a = AM_PUFF_A * I * Math.sin(Math.PI * u);  // fade in, fade out
             if (a < 0.003) continue;
             const hue = this._hue(t, p.hue);
             const g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
