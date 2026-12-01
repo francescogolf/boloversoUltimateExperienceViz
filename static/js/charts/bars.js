@@ -123,8 +123,14 @@ export class BarsChart {
         this.colors = colors;                                // test hook
         var vals = kpis.bars;                                // 7 values from the engine
         this.chart.setOption({
-            // audio-driven (chaos + audio, v0.99h): no tween, the bars follow the sound
+            // ECharts tweens UPDATES with animationDurationUpdate (default 300 ms), not
+            // animationDuration. In chaos setOption runs every frame: an eased tween
+            // restarted every 16 ms never gets anywhere (labels change, heights stay put).
+            //   audio-driven (chaos + audio): no tween, the bars follow the sound
+            //   chaos without audio: short ease-OUT tween (moves at once when restarted)
             animationDuration: kpis.audioBars ? 0 : chaosOn ? 100 : 450,
+            animationDurationUpdate: kpis.audioBars ? 0 : chaosOn ? 120 : 450,
+            animationEasingUpdate: chaosOn ? "cubicOut" : "cubicInOut",
             series: [{
                 data: this._barData(vals, colors, chaosOn),
                 label: {

@@ -14,6 +14,10 @@ SAMPLE = """([expr, ms]) => new Promise(res => {
     requestAnimationFrame(f);
 })"""
 
+# heights (px) of the bar rectangles as currently DRAWN by ECharts (mid-tween included)
+RENDERED_HEIGHTS = ("__viz.charts[2].chart._chartsViews[0].group.children()"
+                    ".filter(c => c.shape && c.shape.height != null).map(c => Math.abs(c.shape.height))")
+
 AUDIO_ACTIVE = "__viz.bagai.active && __viz.bagai.bands.some(b => b > 0.05)"
 
 
@@ -145,7 +149,7 @@ class TestChaosKpiAurora(E2EBase):
 
 
 class TestChaosBarsDance(E2EBase):
-    def test_bars_dance_with_continuous_music(self):
+    def test_bars_jump_on_the_bass_beat(self):
         # regression: a per-band peak auto-gain pinned every bar near 100 with music
         p = self.open_stage([audio_play(loop=True, id="mu"), chaos(True)])
         self.right(p)
@@ -153,9 +157,25 @@ class TestChaosBarsDance(E2EBase):
         self.right(p)
         self.wait(p, "__viz.engine.chaos > 0.6", 8000)
         p.wait_for_timeout(1500)
+        b0 = p.evaluate("__viz.bagai.beats")
         s = p.evaluate(SAMPLE, ["__viz.charts[2].chart.getOption().series[0].data.map(d => d.value)", 4000])
+        self.assertGreaterEqual(p.evaluate("__viz.bagai.beats") - b0, 2)     # beats on the bass
         ranges = [max(r[k] for r in s) - min(r[k] for r in s) for k in range(7)]
         self.assertGreaterEqual(sum(1 for x in ranges if x >= 20), 3, ranges)
         means = [sum(r[k] for r in s) / len(s) for k in range(7)]
         self.assertLess(min(means), 85, means)                       # not pinned at the top
+        # regression: the DRAWN heights must move too (an eased update tween restarted
+        # every frame kept the rectangles still while the labels changed)
+        h = p.evaluate(SAMPLE, [RENDERED_HEIGHTS, 3000])
+        hr = [max(r[k] for r in h) - min(r[k] for r in h) for k in range(7)]
+        self.assertGreaterEqual(sum(1 for x in hr if x >= 30), 3, hr)
+        self.assert_clean(p)
+
+    def test_drawn_bars_move_in_chaos_without_audio(self):
+        p = self.open_stage([chaos(True)])
+        self.right(p)
+        self.wait(p, "__viz.engine.chaos > 0.9", 9000)
+        h = p.evaluate(SAMPLE, [RENDERED_HEIGHTS, 4000])
+        hr = [max(r[k] for r in h) - min(r[k] for r in h) for k in range(7)]
+        self.assertGreaterEqual(sum(1 for x in hr if x >= 30), 3, hr)
         self.assert_clean(p)

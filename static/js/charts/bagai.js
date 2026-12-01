@@ -11,7 +11,8 @@
 //   BAGAI mode the eye leaves its box and slowly takes the whole screen (fixed
 //              "stage" canvas), HAL 9000 palette with a red halo and red vignette;
 //              the bars become a strip as wide as the screen (kpis.bagai).
-//   bands      7 log-spaced audio bands (0..1, auto-gain) for the KPI bars in chaos.
+//   bands      7 values (0..1) for the KPI bars in chaos: they jump on every BEAT
+//              detected on the bass (35-160 Hz) and fall back fast.
 import { APP_NAME, APP_VERSION } from "../version.js";
 
 const FFT      = 2048;
@@ -25,7 +26,14 @@ const FLOOR_LOW  = 0.10;        // auto-gain floors on the normalised (0..1) bin
 const FLOOR_HIGH = 0.06;
 const RED = "#ff3b4a", BLUE = "#4d7dff";
 const PURPLE = "#a259ff";
-const NBANDS = 7, BAND_LO = 50, BAND_HI = 8000;
+const NBANDS = 7;
+// beat detector on the bass (KPI bars in chaos, v0.99h)
+const BEAT_LO = 35, BEAT_HI = 160;   // Hz: kick drum / bass
+const BEAT_AVG = 0.6;                // s, slow average of the bass energy
+const BEAT_RISE = 1.22;              // beat = energy above average x this, rising
+const BEAT_GAP_MS = 200;             // refractory time (max 300 BPM)
+const BEAT_FALL = 0.16;              // s, fall-back time constant after a beat
+const BEAT_BODY = 0.45;              // between beats: bass body at this fraction
 
 // eye palettes: [c1, c2, c3, c4, pupil, barsLow, barsHigh, ringFill, ringLine, glow, innerDisc]
 const PAL_NORMAL = ["#3a0a12", "#8a1420", "#d8202f", "#ff8a93", BLUE, RED, BLUE, "#151c3a", "#2a3a72", "#d8202f", "#0a0d1a"];
@@ -60,8 +68,11 @@ export class BagaiChart {
         this.labelColor = PURPLE;            // test hook
         this._aq = 0;                        // Amazzonia blend, quantised 0..20
         this.bands = new Float32Array(NBANDS);   // 0..1 per band, smoothed
-        this._bandLo = new Float32Array(NBANDS).fill(1);   // per-band adaptive floor
-        this._bandHi = new Float32Array(NBANDS);            // per-band adaptive ceiling
+        this._shape = new Float32Array(NBANDS).fill(0.8);  // per-bar height of the last beat
+        this._bAvg = 0; this._bPeak = 0; this._bPrev = 0; this._bt = 0;
+        this.beats = 0;            // beats detected so far (test hook)
+        this.beatAt = -1e9;
+        this.bassLevel = 0;
         this._stageOn = false;
 
         this._envL = FLOOR_LOW; this._envH = FLOOR_HIGH;
@@ -132,14 +143,8 @@ export class BagaiChart {
             } catch (err) { this.input = null; this.an = null; }
         }
         this._mapBins(sr);
-        this.bandLo = new Uint16Array(NBANDS); this.bandHi = new Uint16Array(NBANDS);
-        const hz = sr / FFT;
-        for (let k = 0; k < NBANDS; k++) {
-            const a = BAND_LO * Math.pow(BAND_HI / BAND_LO, k / NBANDS);
-            const b = BAND_LO * Math.pow(BAND_HI / BAND_LO, (k + 1) / NBANDS);
-            this.bandLo[k] = Math.max(1, Math.round(a / hz));
-            this.bandHi[k] = Math.min(FFT / 2 - 1, Math.max(this.bandLo[k], Math.round(b / hz)));
-        }
+        this.bassStart = Math.max(1, Math.round(BEAT_LO * FFT / sr));
+        this.bassEnd = Math.max(this.bassStart, Math.round(BEAT_HI * FFT / sr));
         this._setup();
     }
 
@@ -302,28 +307,45 @@ export class BagaiChart {
             if (val[i] < 0.004) val[i] = 0; else moving = true;
         }
 
-        // 7 bands for the KPI bars (chaos). Each band is normalised on its own RECENT
-        // DYNAMIC RANGE (adaptive floor and ceiling that creep towards the signal), so
-        // with continuous music the bars dance with the beats instead of sitting at ~100
-        // (a plain peak auto-gain pins every band near its maximum).
-        const bands = this.bands, lo = this._bandLo, hi = this._bandHi;
-        for (let k = 0; k < NBANDS; k++) {
-            let t = 0;
-            if (this._open > 0) {
-                let s = 0;
-                const a = this.bandLo[k], b = this.bandHi[k];
-                for (let j = a; j <= b; j++) s += spec[j];
-                const v = s / (b - a + 1) / 255;
-                lo[k] = v < lo[k] ? v : lo[k] + (v - lo[k]) * 0.015;
-                hi[k] = v > hi[k] ? v : hi[k] + (v - hi[k]) * 0.015;
-                const range = Math.max(0.06, hi[k] - lo[k]);
-                t = Math.max(0, Math.min(1, (v - lo[k]) / range)) * this._open;
-            } else {
-                lo[k] = 1; hi[k] = 0;                          // re-learn on the next sound
+        // ---- BEAT on the bass, for the 7 KPI bars in chaos ----
+        // Kick/bass energy (BEAT_LO..BEAT_HI Hz) vs. its own slow average: a clear rise
+        // above the average (with a refractory time) is a BEAT -> every bar jumps to a
+        // new random height (strength-scaled) and then falls back fast; between beats
+        // the bars ride the bass "body" (level vs. adaptive floor/peak) at reduced size.
+        const now = performance.now();
+        const bdt = this._bt ? Math.min(0.1, (now - this._bt) / 1000) : 0;
+        this._bt = now;
+        let sb = 0;
+        if (this.an) { const pw = this.pw; for (let i = this.bassStart; i <= this.bassEnd; i++) sb += pw[spec[i]]; }
+        const rb = Math.sqrt(2 * sb) * 1.6;
+        this.bassLevel = rb;                                  // test hook
+        const bands = this.bands, shape = this._shape;
+        const fall = Math.exp(-bdt / BEAT_FALL);
+        for (let k = 0; k < NBANDS; k++) bands[k] *= fall;
+        if (this._open > 0 && rb > GATE_RMS) {
+            const ka = 1 - Math.exp(-bdt / BEAT_AVG);
+            this._bAvg = this._bAvg > 0 ? this._bAvg + (rb - this._bAvg) * ka : rb;
+            this._bPeak = Math.max(rb, this._bPeak * Math.exp(-bdt / 2.5));
+            const floor = this._bAvg * 0.7;
+            const body = Math.max(0, Math.min(1, (rb - floor) / Math.max(1e-6, this._bPeak - floor)));
+            if (rb > this._bAvg * BEAT_RISE && rb > this._bPrev && now - this.beatAt > BEAT_GAP_MS) {
+                this.beatAt = now;
+                this.beats++;
+                const strength = Math.max(0.6, Math.min(1, (rb / this._bAvg - 1) / 0.8));
+                for (let k = 0; k < NBANDS; k++) {
+                    shape[k] = 0.55 + 0.45 * Math.random();
+                    bands[k] = Math.max(bands[k], shape[k] * strength);
+                }
             }
-            bands[k] += (t - bands[k]) * (t > bands[k] ? 0.6 : 0.2);
-            if (bands[k] < 0.003) bands[k] = 0;
+            for (let k = 0; k < NBANDS; k++) {
+                const b = BEAT_BODY * body * shape[k];
+                if (b > bands[k]) bands[k] = b;
+            }
+        } else if (this._open === 0) {
+            this._bAvg = 0; this._bPeak = 0;                   // re-learn on the next sound
         }
+        this._bPrev = rb;
+        for (let k = 0; k < NBANDS; k++) if (bands[k] < 0.003) bands[k] = 0;
 
         // eye pulse: loudness vs. its own auto-gain
         this._loudEnv = Math.max(loud, this._loudEnv * 0.995, 0.004);
