@@ -9,10 +9,12 @@ import { TowersChart } from "./charts/towers.js";
 import { HeartRateTile, PressureTile } from "./charts/vitals.js";
 import { OverlayFX }  from "./charts/overlay.js";
 import { AuroraLayer } from "./charts/aurora.js";
+import { OutageFX }   from "./charts/outage.js";
 import { Sequencer }  from "./show/sequencer.js";
 import { AudioManager } from "./show/audio.js";
 import { VideoPlayer }  from "./show/video.js";
 import { ImageLayer }   from "./show/image.js";
+import { BlackLayer }   from "./show/black.js";
 import { Link }         from "./show/link.js";
 import { FpsMeter }     from "./show/fps.js";
 
@@ -72,8 +74,10 @@ var image = new ImageLayer({
     container: document.getElementById("image-layer"),
     onError: addError,
 });
+var black = new BlackLayer({ container: document.getElementById("black-layer") });
+var outage = new OutageFX({ dashboard: dashEl, trend: charts[0] });
 var seq = new Sequencer({
-    engine: engine, audio: audio, video: video, image: image,
+    engine: engine, audio: audio, video: video, image: image, black: black, outage: outage,
     onError: addError,
     onChange: function() { requestStatus(); },
 });
@@ -127,7 +131,12 @@ function buildStatus() {
         total: seq.events.length,
         title: seq.title || "",
         state: { level: seq.state.level, power: seq.state.power, chaos: seq.state.chaos,
-                 amazonia: seq.state.amazonia, bagai: seq.state.bagai, image: seq.state.image },
+                 amazonia: seq.state.amazonia, bagai: seq.state.bagai, image: seq.state.image,
+                 slideshow: seq.state.slideshow ? { files: seq.state.slideshow.files.length,
+                                                    interval: seq.state.slideshow.interval } : null,
+                 black: seq.state.black },
+        screen: { image: image.current, slide: image.slideKey ? image.slideIndex + 1 : 0,
+                  black: black.on, outage: outage.active ? outage.phase : "" },
         engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos),
                   amazon: r2(engine.amazon), bagai: r2(engine.bagai), peak: r2(engine.peak),
                   barHold: engine.barHold ? engine.barHold.slice() : null },
@@ -161,7 +170,7 @@ setInterval(function() { checkAudio(); sendStatusNow(); }, STATUS_EVERY_MS);
 var readyPromise = seq.load().then(function() { fps.reset(); requestStatus(); });
 window.__viz = {
     engine: engine, charts: charts, hearts: hearts, bagai: bagai, aurora: aurora, towers: towers, vitals: { hr: hrTile, bp: bpTile },
-    seq: seq, audio: audio, video: video, image: image, fps: fps,
+    seq: seq, audio: audio, video: video, image: image, black: black, outage: outage, fps: fps,
     errors: errors,
     status: buildStatus,
     ready: readyPromise,
@@ -279,8 +288,9 @@ function frame(ts) {
         engine.step(dt);
 
         video.tick();
+        outage.update(ts);
 
-        var paused = video.covering || image.covering;
+        var paused = video.covering || image.covering || black.covering;
         var resumed = false;
         if (paused !== renderPaused) {
             renderPaused = paused;
@@ -294,6 +304,7 @@ function frame(ts) {
                     overlay.resize();
                     hearts.resize();
                     aurora.resize();
+                    outage.resize();
                 }
             }
             requestStatus();
@@ -356,6 +367,7 @@ requestAnimationFrame(frame);
 
 window.addEventListener("resize", function() {
     if (renderPaused) { needResize = true; return; }
+    outage.resize();
     charts.forEach(function(c) { c.resize(); });
     overlay.resize();
     hearts.resize();

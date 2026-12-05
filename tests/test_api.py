@@ -291,6 +291,35 @@ class TestPutInvalid(ApiTestCase):
             with self.subTest(level=v):
                 self.assert_event_error(ev(id="p", type="power", on=True, level=v))
 
+    def test_slideshow_fade_black_outage(self):
+        self.put_media("a.png")
+        r = self.put(self.show(ev(id="s", type="slideshow", files=["a.png", "manca.jpg"], interval=2.5),
+                               ev(id="t", type="slideshow_stop"),
+                               ev(id="b", type="fade_black"), ev(id="c", type="fade_black", duration=0),
+                               ev(id="o", type="outage"), ev(id="p", type="outage", level=40)))
+        self.assertEqual(r.status_code, 200)
+        w = r.get_json()["warnings"]
+        self.assertEqual(len(w), 1)
+        self.assertIn("manca.jpg", w[0])
+        self.assertEqual(self.put(self.original).status_code, 200)     # back to the baseline
+        bad = [
+            (ev(id="s", type="slideshow"), "files: scegliere almeno un'immagine"),
+            (ev(id="s", type="slideshow", files=[]), "files: scegliere almeno un'immagine"),
+            (ev(id="s", type="slideshow", files=["a.mp3"]), "files[1]: estensione non valida per image"),
+            (ev(id="s", type="slideshow", files=["a.png", "x\\b.png"]), "files[2]: solo nome, senza percorso"),
+            (ev(id="s", type="slideshow", files=["a.png", ""]), "files[2]: nome mancante"),
+            (ev(id="s", type="slideshow", files=["a.png"], interval=0.2), "interval deve essere un numero di secondi 0.5..3600"),
+            (ev(id="s", type="slideshow", files=["a.png"], interval="5"), "interval deve essere un numero di secondi 0.5..3600"),
+            (ev(id="b", type="fade_black", duration=61), "duration deve essere un numero di secondi 0..60"),
+            (ev(id="b", type="fade_black", duration=True), "duration deve essere un numero di secondi 0..60"),
+            (ev(id="o", type="outage", level=0), "level deve essere un intero 1..100"),
+        ]
+        for e, msg in bad:
+            with self.subTest(ev=e):
+                r = self.put(self.show(e))
+                self.assertEqual(r.status_code, 400)
+                self.assertEqual(r.get_json()["errors"][0]["errors"], [msg])
+
     def test_error_index_on_later_event(self):
         r = self.put(self.show(ev(id="ok", type="audio_stop"), ev(id="bad", type="level", value=0)))
         self.assertEqual(r.get_json()["errors"][0]["index"], 1)

@@ -15,7 +15,7 @@
 // the form is rebuilt only when the selection or the list structure changes, so typing
 // never loses focus.
 
-import { EVENT_TYPES, validateShow, newEventId } from "/static/js/show/state.js";
+import { EVENT_TYPES, validateShow, newEventId, SLIDE_INTERVAL, FADE_BLACK_SECS } from "/static/js/show/state.js";
 
 const $ = (id) => document.getElementById(id);
 const ch = new BroadcastChannel("viz-show");
@@ -69,6 +69,9 @@ function defaultEvent(type) {
     if (type === "video_play") ev.volume = 1;
     if (type === "bar") { ev.bar = 1; ev.value = 80; }
     if (type === "bar_release") ev.bar = 0;
+    if (type === "slideshow") { ev.files = filesOf("image").slice(0, 3); ev.interval = SLIDE_INTERVAL.def; }
+    if (type === "fade_black") ev.duration = FADE_BLACK_SECS.def;
+    if (type === "outage") ev.level = 30;
     if (kind) ev.file = filesOf(kind)[0] || "";
     return ev;
 }
@@ -105,6 +108,12 @@ function describe(ev) {
         case "video_play": return m.label + " " + (ev.file || "(nessun file)") + (ev.muted ? " (muto)" : "") +
             (ev.end === "hold" ? " (resta nero)" : "");
         case "image_show": return m.label + " " + (ev.file || "(nessun file)");
+        case "slideshow": {
+            const n = Array.isArray(ev.files) ? ev.files.length : 0;
+            return m.label + " " + n + (n === 1 ? " immagine" : " immagini") + " ogni " + ev.interval + " s";
+        }
+        case "fade_black": return m.label + " (" + (ev.duration === undefined ? FADE_BLACK_SECS.def : ev.duration) + " s)";
+        case "outage": return m.label + (ev.level !== undefined ? " → " + ev.level : "");
         default: return m.label;
     }
 }
@@ -170,6 +179,42 @@ function fileSelect(ev, kind) {
         renderPreview(); // refresh image preview / audio button for the new file
     });
     return sel;
+}
+
+// Slideshow: ordered list of images (↑ ↓ ✕) + a select to append one.
+function slideFiles(ev) {
+    const wrap = el("div");
+    const files = Array.isArray(ev.files) ? ev.files : [];
+    const names = filesOf("image");
+    const move = (i, d) => {
+        edit((e) => { const f = e.files.slice(); const [x] = f.splice(i, 1); f.splice(i + d, 0, x); e.files = f; });
+        refresh(true);
+    };
+    files.forEach((f, i) => {
+        const row = tid(el("div", "inline slide-item"), "f-slide-item");
+        row.appendChild(el("span", "idx", String(i + 1) + "."));
+        row.appendChild(el("span", names.includes(f) ? "" : "missing", f + (names.includes(f) ? "" : " (mancante)")));
+        const up = tid(el("button", "", "↑"), "f-slide-up"); up.disabled = i === 0;
+        up.addEventListener("click", () => move(i, -1));
+        const dn = tid(el("button", "", "↓"), "f-slide-down"); dn.disabled = i === files.length - 1;
+        dn.addEventListener("click", () => move(i, +1));
+        const del = tid(el("button", "", "✕"), "f-slide-del");
+        del.addEventListener("click", () => { edit((e) => { e.files = e.files.filter((_, j) => j !== i); }); refresh(true); });
+        row.appendChild(up); row.appendChild(dn); row.appendChild(del);
+        wrap.appendChild(row);
+    });
+    if (!files.length) wrap.appendChild(el("div", "missing", "Nessuna immagine scelta."));
+    const add = el("select"); tid(add, "f-slide-add");
+    add.appendChild(new Option(names.length ? "+ aggiungi immagine..." : "(nessuna immagine in media/)", ""));
+    names.forEach((n) => add.appendChild(new Option(n, n)));
+    add.addEventListener("change", () => {
+        if (!add.value) return;
+        const v = add.value;
+        edit((e) => { e.files = (Array.isArray(e.files) ? e.files : []).concat([v]); });
+        refresh(true);
+    });
+    wrap.appendChild(add);
+    return wrap;
 }
 
 function sliderPair(get, set, min, max, step, tidNum, tidRange, parse) {
@@ -247,6 +292,34 @@ function renderForm() {
     }
     if (ev.type === "disconnect") form.appendChild(field("EFFETTO", el("div", "",
         "Mostra i grafici in modalità DISCONNECTED (power off) e toglie video e immagini. L'audio continua.")));
+    if (ev.type === "slideshow") {
+        form.appendChild(field("IMMAGINI (in ordine)", slideFiles(ev)));
+        form.appendChild(field("CICLA OGNI (secondi)", sliderPair(
+            () => (ev.interval === undefined ? SLIDE_INTERVAL.def : ev.interval), (v) => edit((e) => { e.interval = v; }),
+            SLIDE_INTERVAL.min, 60, 0.5, "f-interval", "f-interval-range", (x) => Number(x))));
+        form.appendChild(field("EFFETTO", el("div", "",
+            "Mostra le immagini a schermo intero (come IMMAGINE), una dopo l'altra in ciclo. " +
+            "Continua finché arriva FINE SLIDESHOW o un altro evento di visualizzazione.")));
+    }
+    if (ev.type === "slideshow_stop") form.appendChild(field("EFFETTO", el("div", "",
+        "Chiude lo slideshow (o l'immagine) e torna ai grafici.")));
+    if (ev.type === "fade_black") {
+        form.appendChild(field("DURATA DELLA SFUMATURA (secondi)", sliderPair(
+            () => (ev.duration === undefined ? FADE_BLACK_SECS.def : ev.duration), (v) => edit((e) => { e.duration = v; }),
+            FADE_BLACK_SECS.min, 20, 0.5, "f-duration", "f-duration-range", (x) => Number(x))));
+        form.appendChild(field("EFFETTO", el("div", "",
+            "Lo schermo sfuma fino al nero completo (sopra grafici, video e immagini). Resta nero finché " +
+            "arriva un evento di visualizzazione (livello, power, immagine, slideshow, video ▶, ...). L'audio continua.")));
+    }
+    if (ev.type === "outage") {
+        form.appendChild(field("LIVELLO ALLA RIPRESA (1..100)", sliderPair(
+            () => (ev.level === undefined ? 30 : ev.level), (v) => edit((e) => { e.level = v; }),
+            1, 100, 1, "f-outage-level", "f-outage-level-range", (x) => Number(x))));
+        form.appendChild(field("EFFETTO", el("div", "",
+            "Guasto elettrico di 5 secondi (da usare dopo DISCONNECTED): POWER OUTAGE, sfarfallio, scariche, " +
+            "spegnimento a tubo catodico, poi entra il gruppo di continuità (UPS ONLINE) e i grafici ripartono " +
+            "in fretta al livello indicato. Toglie video e immagini; l'audio continua.")));
+    }
     if (kind) form.appendChild(field("FILE (" + kind + ")", fileSelect(ev, kind)));
     if (ev.type === "audio_play") {
         const mode = el("select"); tid(mode, "f-mode");

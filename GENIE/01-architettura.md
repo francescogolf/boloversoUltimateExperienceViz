@@ -70,7 +70,8 @@ Layer sovrapposti (tutti `position: fixed`, `pointer-events: none`):
 | 0 | dashboard (`#dashboard`) | auto | 4 grafici |
 | 1 | overlay chaos (canvas creato da `overlay.js`) | 999 | confetti, laser, glitch |
 | 2 | `#video-layer` | 1000 | finto player video full-screen |
-| 3 | `#image-layer` | 1100 | immagine a schermo intero (contain) su nero |
+| 3 | `#image-layer` | 1100 | immagine o slideshow a schermo intero (contain) su nero |
+| 4 | `#black-layer` | 1150 | velo nero di SFUMA A NERO (v0.99i) |
 
 Se `#video-layer` / `#image-layer` mancano, `video.js` / `image.js` li creano da soli.
 
@@ -91,10 +92,12 @@ app.js
 ├── charts/vitals.js          HeartRateTile, PressureTile (DOM)
 ├── version.js                APP_NAME "B.A.G.A.I.", APP_VERSION "0.99"
 ├── charts/overlay.js         OverlayFX       (Canvas full-screen)
+├── charts/outage.js          OutageFX        (Canvas full-screen: BLACKOUT 5 s + ripartenza UPS)
 ├── show/sequencer.js         Sequencer  → usa state.js, engine, audio, video, image
 ├── show/audio.js             AudioManager
 ├── show/video.js             VideoPlayer
-├── show/image.js             ImageLayer
+├── show/image.js             ImageLayer (immagine + slideshow)
+├── show/black.js             BlackLayer (sfuma a nero)
 ├── show/link.js              Link (BroadcastChannel)
 └── show/fps.js               FpsMeter
 

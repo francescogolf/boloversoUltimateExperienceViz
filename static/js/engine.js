@@ -16,6 +16,8 @@ const POWER_RATE     = 0.17;      // power ON ramp (old 0.08 per tick)
 // once below POWER_SNAP (~2.5 s total) so every value lands on a true zero.
 const POWER_OFF_RATE = 1.8;
 const POWER_SNAP     = 0.01;
+// Blackout "UPS" restart: much faster power-on ramp (~1 s to 95%).
+const POWER_FAST_RATE = 3.2;
 // "CONNECTED" banner (v0.99f): shown for a fixed time after power goes off -> on.
 export const CONNECTED_MS = 6000;
 const CHAOS_RATE_ON  = 0.86;      // old 0.35 per tick
@@ -92,6 +94,7 @@ export class KPIEngine {
         this.levelVel = 0;
         this.targetLevel = 0.5;
         this.power = 1;
+        this._powerFast = false;   // quick "UPS" power-on ramp in progress
         this.targetPower = 1;
         this.connectedAt = 0;       // Date.now() of the last off->on (0 = never)
         this.chaos = 0;
@@ -194,9 +197,18 @@ export class KPIEngine {
         this.targetLevel = Math.max(0, Math.min(1, x));
     }
 
-    setPower(on) {
+    // fast: power-on with the quick "UPS" ramp (blackout effect), until ~full power.
+    setPower(on, fast) {
         if (on && this.targetPower < 0.5) this.connectedAt = Date.now();
         this.targetPower = on ? 1 : 0;
+        this._powerFast = !!(on && fast);
+    }
+
+    // Blackout: power drops to exactly 0 at once (no off ramp).
+    cutPower() {
+        this.targetPower = 0;
+        this.power = 0;
+        this._powerFast = false;
     }
 
     // true for CONNECTED_MS after the last off->on transition
@@ -310,7 +322,8 @@ export class KPIEngine {
             this.power = ease(this.power, 0, POWER_OFF_RATE);
             if (this.power < POWER_SNAP) this.power = 0;     // exactly zero
         } else {
-            this.power = ease(this.power, this.targetPower, POWER_RATE);
+            this.power = ease(this.power, this.targetPower, this._powerFast ? POWER_FAST_RATE : POWER_RATE);
+            if (this._powerFast && this.power > 0.995) { this.power = 1; this._powerFast = false; }
         }
         this.chaos = ease(this.chaos, this.targetChaos,
             this.targetChaos > 0.5 ? CHAOS_RATE_ON : CHAOS_RATE_OFF);

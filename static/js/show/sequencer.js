@@ -2,7 +2,8 @@
 // to engine/image and launches media. Semantics: GENIE/05-show.md §2.
 // No DOM access at import time (importable in Node for unit tests).
 
-import { applyEvent, computeState, audioDrivesMouth, isLinked, DEFAULT_STATE } from "./state.js";
+import { applyEvent, computeState, audioDrivesMouth, isLinked, DEFAULT_STATE,
+         VISUAL_EVENTS, slideInterval, fadeBlackSecs } from "./state.js";
 
 export function mediaUrl(file) {
     return "/media/" + encodeURIComponent(file);
@@ -15,6 +16,8 @@ export class Sequencer {
         this.audio = opts.audio;
         this.video = opts.video;
         this.image = opts.image;
+        this.black = opts.black || null;     // BlackLayer (fade to black)
+        this.outage = opts.outage || null;   // OutageFX (blackout effect)
         this.onError = opts.onError || function () {};
         this.onChange = opts.onChange || function () {};
         this.events = [];
@@ -76,12 +79,15 @@ export class Sequencer {
         this.cursor++;
         this.state = newS;
         var e = this.engine;
+        var t = ev && ev.type;
+        // a display cue during a blackout ends it at once (power restored)
+        if (VISUAL_EVENTS.has(t)) this._outageStop(true);
         try {
             // only changed fields + the event's primary field
-            var t = ev && ev.type;
             if (newS.level !== prevS.level || t === "level" ||
-                (t === "power" && ev.on === true && Number.isFinite(ev.level))) e.setLevel(newS.level / 100);
-            if (newS.power !== prevS.power || t === "power" || t === "disconnect") e.setPower(newS.power);
+                ((t === "power" || t === "outage") && ev.on !== false && Number.isFinite(ev.level))) e.setLevel(newS.level / 100);
+            // outage: power is cut and restored by the blackout effect (_media)
+            if (t !== "outage" && (newS.power !== prevS.power || t === "power" || t === "disconnect")) e.setPower(newS.power);
             if (newS.chaos !== prevS.chaos || t === "chaos") e.setChaos(newS.chaos);
             if ((newS.amazonia !== prevS.amazonia || t === "amazonia") && typeof e.setAmazon === "function")
                 e.setAmazon(newS.amazonia);
@@ -95,7 +101,8 @@ export class Sequencer {
                 }
             }
         } catch (err) { this._err("engine: " + (err && err.message || err), ev && ev.id); }
-        this._alignImage(newS.image, ev && ev.id);
+        this._alignImage(newS, ev && ev.id);
+        this._alignBlack(newS.black, newS.black && !prevS.black ? fadeBlackSecs(ev) * 1000 : null);
         this._media(ev);
     }
 
@@ -103,6 +110,7 @@ export class Sequencer {
     // then the full computed state is applied once.
     prev() {
         if (this.cursor <= 0) return false;
+        this._outageStop(false);
         do {
             this.cursor--;
             this._undoMedia(this.events[this.cursor]);
@@ -132,6 +140,7 @@ export class Sequencer {
         // never land inside a group: go to its first event
         while (i > 0 && i < this.events.length && isLinked(this.events[i])) i--;
         this.cursor = i;
+        this._outageStop(false);
         this.state = computeState(this.events, i);
         this._applyFull(this.state);
         this.stopAllMedia(true);
@@ -162,19 +171,44 @@ export class Sequencer {
                 for (var i = 0; i < s.bars.length; i++) this.engine.setBarHold(i, s.bars[i]);
             }
         } catch (err) { this._err("engine: " + (err && err.message || err), null); }
-        this._alignImage(s.image);
+        this._alignImage(s);
+        this._alignBlack(s.black, 0);
     }
 
-    _alignImage(file, cueId) {
+    // Image layer <- state: single image, slideshow or nothing.
+    _alignImage(s, cueId) {
         var im = this.image;
         if (!im) return;
         try {
-            if (file) {
-                if (im.current !== file || !im.visible) im.show(mediaUrl(file), file, cueId);
+            var ss = s.slideshow, file = s.image;
+            if (ss && typeof im.slideshow === "function") {
+                var key = ss.id + "@" + ss.interval + ":" + ss.files.join("|");
+                if (im.slideKey !== key) {
+                    im.slideshow(ss.files.map(mediaUrl), ss.files, ss.interval * 1000, ss.id, key);
+                }
+            } else if (file) {
+                if (im.current !== file || !im.visible || im.slideKey) im.show(mediaUrl(file), file, cueId);
             } else {
                 im.hide();
             }
         } catch (err) { this._err("image: " + (err && err.message || err), null); }
+    }
+
+    // Black veil <- state. ms: fade time when turning black (null = default).
+    _alignBlack(on, ms) {
+        var b = this.black;
+        if (!b) return;
+        try {
+            if (on) { if (!b.on) b.fadeIn(ms == null ? 0 : ms); }
+            else if (b.on) { if (ms === 0) b.set(false); else b.clear(); }
+        } catch (err) { this._err("black: " + (err && err.message || err), null); }
+    }
+
+    // End a running blackout effect. restore: power back on now (forward cue).
+    _outageStop(restore) {
+        var o = this.outage;
+        if (!o || !o.active) return;
+        try { if (restore) o.finish(); else o.abort(); } catch (err) { /* ignore */ }
     }
 
     _media(ev) {
@@ -201,6 +235,11 @@ export class Sequencer {
                     this.video.play(ev.id, mediaUrl(ev.file), ev.file, ev.volume === undefined ? 1 : ev.volume,
                                     { muted: ev.muted === true, hold: ev.end === "hold" });
                     break;
+                case "outage":
+                    this.video.stop();
+                    this._videoCue = null;
+                    this._startOutage();
+                    break;
                 case "disconnect":
                 case "video_stop":
                     this.video.stop();
@@ -210,6 +249,18 @@ export class Sequencer {
                     break;
             }
         } catch (err) { this._err("media: " + (err && err.message || err), ev.id); }
+    }
+
+    // Blackout: power to 0 at once, 5 s of fault, then the fast "UPS" power-on.
+    _startOutage() {
+        var e = this.engine;
+        var cut = function () { if (typeof e.cutPower === "function") e.cutPower(); else e.setPower(false); };
+        var up = function () { e.setPower(true, true); };
+        if (this.outage && typeof this.outage.start === "function") {
+            this.outage.start({ onCut: cut, onRecover: up });
+        } else {
+            up();                                   // no effect available: just power on
+        }
     }
 
     _okFile(ev) {
@@ -230,9 +281,11 @@ export class Sequencer {
     // Decode the next cue's image in advance so it appears without delay.
     _preloadNext() {
         var ev = this.events[this.cursor];
-        if (ev && ev.type === "image_show" && typeof ev.file === "string" && ev.file &&
-            this.image && typeof this.image.preload === "function") {
-            try { this.image.preload(mediaUrl(ev.file)); } catch (e) { /* ignore */ }
+        if (!ev || !this.image || typeof this.image.preload !== "function") return;
+        var f = ev.type === "image_show" ? ev.file :
+                ev.type === "slideshow" && Array.isArray(ev.files) ? ev.files[0] : null;
+        if (typeof f === "string" && f) {
+            try { this.image.preload(mediaUrl(f)); } catch (e) { /* ignore */ }
         }
     }
 }

@@ -42,7 +42,10 @@ a { color: var(--blue); }
 .badge.t-level, .badge.t-power, .badge.t-chaos { color: var(--blue); border-color: var(--blue); }
 .badge.t-audio_play, .badge.t-audio_stop { color: var(--green); border-color: #1e8a4c; }
 .badge.t-video_play, .badge.t-video_stop { color: var(--red); border-color: var(--red); }
-.badge.t-image_show, .badge.t-image_hide { color: var(--amber); border-color: #a86a00; }
+.badge.t-image_show, .badge.t-image_hide,
+.badge.t-slideshow, .badge.t-slideshow_stop { color: var(--amber); border-color: #a86a00; }
+.badge.t-fade_black { color: #aaa; border-color: #555; }
+.badge.t-outage { color: #ffb000; border-color: #ff3333; }
 .badge.t-bar, .badge.t-bar_release { color: #a259ff; border-color: #a259ff; }
 
 /* ===================== REGIA ===================== */
@@ -173,6 +176,8 @@ body.editor { display: flex; flex-direction: column; height: 100vh; overflow: hi
 .field input[type=number] { width: 7em; }
 .field .missing { color: var(--red); }
 .form-errors { color: var(--red); margin-bottom: 10px; font-size: .9em; }
+.slide-item { margin-bottom: 4px; }
+.slide-item button { padding: 1px 8px; }
 .preview img { max-width: 100%; max-height: 180px; border: 1px solid var(--line); }
 @media (max-width: 900px) {
     #main, #ed-main { grid-template-columns: 1fr; }

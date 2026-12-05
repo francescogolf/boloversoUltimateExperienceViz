@@ -26,6 +26,10 @@ export const EVENT_TYPES = {
     video_stop: { label: "VIDEO ■",     kind: null },
     image_show: { label: "IMMAGINE",         kind: "image" },
     image_hide: { label: "NASCONDI IMMAGINE", kind: null },
+    slideshow:  { label: "SLIDESHOW",        kind: null },   // `files`: list of images
+    slideshow_stop: { label: "FINE SLIDESHOW", kind: null },
+    fade_black: { label: "SFUMA A NERO",     kind: null },
+    outage:     { label: "BLACKOUT",         kind: null },
     bar:        { label: "BARRA",            kind: null },
     bar_release:{ label: "RILASCIA BARRA",   kind: null },
 };
@@ -41,6 +45,8 @@ export const DEFAULT_STATE = Object.freeze({
     amazonia: false, // green calm mode (excludes chaos)
     bagai: false,    // HAL mode: only the BAGAI eye + full-width audio bars (excludes chaos/amazonia)
     image: null,     // file name of the image currently covering the stage
+    slideshow: null, // {id, files, interval} of the running slideshow (excludes image)
+    black: false,    // stage faded to black (layer above everything)
     // per-bar hold level (0..100) or null = bar free. Index 0 = bar 1.
     bars: Object.freeze([null, null, null, null, null, null, null]),
 });
@@ -51,7 +57,16 @@ export const RESET_LEVEL = 30;
 
 // Events that remove a visible image (audio events and video_stop do not).
 const CLEARS_IMAGE = new Set(["level", "power", "chaos", "amazonia", "bagai", "disconnect",
-    "video_play", "image_hide", "bar", "bar_release"]);
+    "video_play", "image_hide", "bar", "bar_release", "slideshow_stop", "outage"]);
+// Events that stop a running slideshow: the image ones plus a new image / slideshow.
+const CLEARS_SLIDESHOW = new Set([...CLEARS_IMAGE, "image_show", "slideshow"]);
+// "Display" events that end a fade to black (and, mid-effect, a blackout).
+// fade_black itself keeps image/slideshow/video underneath (they fade out with it).
+export const VISUAL_EVENTS = new Set([...CLEARS_SLIDESHOW]);
+
+// Slideshow interval [s] and fade-to-black duration [s] limits.
+export const SLIDE_INTERVAL = Object.freeze({ min: 0.5, max: 3600, def: 5 });
+export const FADE_BLACK_SECS = Object.freeze({ min: 0, max: 60, def: 3 });
 
 export function kindOf(file) {
     if (typeof file !== "string") return null;
@@ -67,6 +82,8 @@ export function applyEvent(state, ev) {
     const s = { ...state };
     if (!ev || typeof ev !== "object") return s;
     if (CLEARS_IMAGE.has(ev.type)) s.image = null;
+    if (CLEARS_SLIDESHOW.has(ev.type)) s.slideshow = null;
+    if (VISUAL_EVENTS.has(ev.type)) s.black = false;
     switch (ev.type) {
         case "level":
             if (Number.isFinite(ev.value)) s.level = clampLevel(ev.value);
@@ -107,8 +124,24 @@ export function applyEvent(state, ev) {
             // video stopped by the sequencer
             s.power = false;
             break;
+        case "outage":
+            // blackout effect (5 s) ending with the stage powered by the "UPS":
+            // same level rule as POWER ON (event level, else 30 from off)
+            if (Number.isFinite(ev.level)) s.level = clampLevel(ev.level);
+            else if (!state.power) s.level = RESET_LEVEL;
+            s.power = true;
+            break;
         case "image_show":
             if (typeof ev.file === "string" && ev.file) s.image = ev.file;
+            break;
+        case "slideshow":
+            s.image = null;
+            if (isFileList(ev.files)) {
+                s.slideshow = { id: ev.id, files: ev.files.slice(), interval: slideInterval(ev) };
+            }
+            break;
+        case "fade_black":
+            s.black = true;
             break;
         case "bar":
             if (isBarIndex(ev.bar) && Number.isFinite(ev.value)) {
@@ -152,6 +185,24 @@ export function groupBounds(events, i) {
     return [s, e];
 }
 
+function isFileList(f) {
+    return Array.isArray(f) && f.length > 0 && f.every((x) => typeof x === "string" && x);
+}
+
+// Slideshow period [s] (default 5, clamped to SLIDE_INTERVAL).
+export function slideInterval(ev) {
+    const v = ev && Number(ev.interval);
+    if (!Number.isFinite(v)) return SLIDE_INTERVAL.def;
+    return Math.max(SLIDE_INTERVAL.min, Math.min(SLIDE_INTERVAL.max, v));
+}
+
+// Fade-to-black duration [s] (default 3).
+export function fadeBlackSecs(ev) {
+    const v = ev && Number(ev.duration);
+    if (!Number.isFinite(v)) return FADE_BLACK_SECS.def;
+    return Math.max(FADE_BLACK_SECS.min, Math.min(FADE_BLACK_SECS.max, v));
+}
+
 function isBarIndex(b) {
     return Number.isInteger(b) && b >= 1 && b <= BAR_COUNT;
 }
@@ -185,6 +236,12 @@ export function describeEvent(ev) {
         case "video_play": return t + " " + ev.file + (ev.muted ? " (muto)" : "") +
             (ev.end === "hold" ? " (resta nero)" : "");
         case "image_show": return t + " " + ev.file;
+        case "slideshow": {
+            const n = Array.isArray(ev.files) ? ev.files.length : 0;
+            return t + " " + n + (n === 1 ? " immagine" : " immagini") + " ogni " + slideInterval(ev) + " s";
+        }
+        case "fade_black": return t + " (" + fadeBlackSecs(ev) + " s)";
+        case "outage": return t + (Number.isFinite(ev.level) ? " → " + ev.level : "");
         default: return t;
     }
 }
@@ -207,7 +264,7 @@ export function validateEvent(ev) {
     if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia" || ev.type === "bagai") {
         if (typeof ev.on !== "boolean") errs.push("on deve essere true/false");
     }
-    if (ev.type === "power" && ev.level !== undefined &&
+    if ((ev.type === "power" || ev.type === "outage") && ev.level !== undefined &&
         (!Number.isInteger(ev.level) || ev.level < 1 || ev.level > 100))
         errs.push("level deve essere un intero 1..100");
     if (meta.kind) {
@@ -225,6 +282,21 @@ export function validateEvent(ev) {
         errs.push("muted deve essere true/false");
     if (ev.type === "video_play" && ev.end !== undefined && ev.end !== "close" && ev.end !== "hold")
         errs.push("end deve essere close o hold");
+    if (ev.type === "slideshow") {
+        if (!Array.isArray(ev.files) || !ev.files.length) errs.push("files: scegliere almeno un'immagine");
+        else ev.files.forEach((f, i) => {
+            const n = "files[" + (i + 1) + "]";
+            if (typeof f !== "string" || !f) errs.push(n + ": nome mancante");
+            else if (/[\\/]/.test(f) || f.startsWith(".")) errs.push(n + ": solo nome, senza percorso");
+            else if (kindOf(f) !== "image") errs.push(n + ": estensione non valida per image");
+        });
+        if (ev.interval !== undefined && (typeof ev.interval !== "number" ||
+            !(ev.interval >= SLIDE_INTERVAL.min && ev.interval <= SLIDE_INTERVAL.max)))
+            errs.push("interval deve essere un numero di secondi 0.5..3600");
+    }
+    if (ev.type === "fade_black" && ev.duration !== undefined && (typeof ev.duration !== "number" ||
+        !(ev.duration >= FADE_BLACK_SECS.min && ev.duration <= FADE_BLACK_SECS.max)))
+        errs.push("duration deve essere un numero di secondi 0..60");
     if (ev.type === "bar") {
         if (!isBarIndex(ev.bar)) errs.push("bar deve essere un intero 1..7");
         if (!Number.isInteger(ev.value) || ev.value < 0 || ev.value > 100)

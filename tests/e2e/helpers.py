@@ -129,7 +129,33 @@ def image_hide(id=None, **kw):
     return dict(id=id or _id("ih"), type="image_hide", **kw)
 
 
-DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "amazonia": False, "bagai": False, "image": None, "bars": [None] * 7}
+def slideshow(files, interval=None, id=None, **kw):
+    ev = dict(id=id or _id("ss"), type="slideshow", files=list(files), **kw)
+    if interval is not None:
+        ev["interval"] = interval
+    return ev
+
+
+def slideshow_stop(id=None, **kw):
+    return dict(id=id or _id("sx"), type="slideshow_stop", **kw)
+
+
+def fade_black(duration=None, id=None, **kw):
+    ev = dict(id=id or _id("fb"), type="fade_black", **kw)
+    if duration is not None:
+        ev["duration"] = duration
+    return ev
+
+
+def outage(id=None, **kw):
+    return dict(id=id or _id("ou"), type="outage", **kw)
+
+
+DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "amazonia": False, "bagai": False, "image": None,
+                 "slideshow": None, "black": False, "bars": [None] * 7}
+_CLEARS_IMAGE = ("level", "power", "chaos", "amazonia", "bagai", "disconnect", "video_play", "image_hide",
+                 "bar", "bar_release", "slideshow_stop", "outage")
+_CLEARS_SLIDES = _CLEARS_IMAGE + ("image_show", "slideshow")
 
 
 def ref_state(events, cursor):
@@ -138,8 +164,11 @@ def ref_state(events, cursor):
     for ev in events[:cursor]:
         t = ev["type"]
         prev = dict(s)
-        if t in ("level", "power", "chaos", "amazonia", "disconnect", "video_play", "image_hide", "bar", "bar_release"):
+        if t in _CLEARS_IMAGE or t == "slideshow":
             s["image"] = None
+        if t in _CLEARS_SLIDES:
+            s["slideshow"] = None
+            s["black"] = False
         if t == "level":
             s["level"] = ev["value"]
         elif t == "power":
@@ -165,6 +194,17 @@ def ref_state(events, cursor):
                 s["chaos"] = False
         elif t == "disconnect":
             s["power"] = False
+        elif t == "outage":
+            if isinstance(ev.get("level"), int):
+                s["level"] = ev["level"]
+            elif not prev["power"]:
+                s["level"] = 30
+            s["power"] = True
+        elif t == "slideshow":
+            s["slideshow"] = {"id": ev["id"], "files": list(ev["files"]),
+                              "interval": min(3600, max(0.5, ev.get("interval", 5)))}
+        elif t == "fade_black":
+            s["black"] = True
         elif t == "image_show":
             s["image"] = ev["file"]
         elif t == "bar":
