@@ -165,10 +165,12 @@ class TestErrorCapture(E2EBase):
         self.right(p)
         s = p.evaluate("__viz.status()")
         self.assertEqual(set(s), {"type", "cursor", "total", "title", "state", "engine", "audio", "video", "fps",
-                                  "fpsMin", "audioUnlocked", "renderPaused", "errors", "showError"})
+                                  "fpsMin", "audioUnlocked", "renderPaused", "errors", "showError", "screen"})
         self.assertEqual(s["type"], "status")
         self.assertEqual((s["cursor"], s["total"], s["title"]), (1, 2, "Test"))
-        self.assertEqual(s["state"], {"level": 80, "power": True, "chaos": False, "amazonia": False, "bagai": False, "image": None})
+        self.assertEqual(s["state"], {"level": 80, "power": True, "chaos": False, "amazonia": False, "bagai": False, "image": None,
+                                      "slideshow": None, "black": False})
+        self.assertEqual(s["screen"], {"image": None, "slide": 0, "black": False, "outage": ""})
         self.assertEqual(set(s["engine"]), {"level", "power", "chaos", "amazon", "bagai", "peak", "barHold"})
         self.assertEqual(s["audio"], [])
         self.assertIsNone(s["video"])

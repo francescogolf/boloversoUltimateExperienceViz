@@ -43,6 +43,7 @@ export class TrendChart {
         this._kpiFrom = 0;
         this._kpiT0 = 0;
         this._kpiSampled = 0;
+        this.bannerOverride = null; // string replacing the banner (null = automatic)
     }
 
     // Returns the KPI number to show now (updates kpiShown / kpiChanges).
@@ -216,6 +217,8 @@ export class TrendChart {
         var off = (kpis.power ?? 1) < 0.5;
         // CONNECTED (green, 6 s after power on) replaces DISCONNECTED
         var banner = kpis.connected ? "CONNECTED" : (off ? "DISCONNECTED" : "");
+        // BLACKOUT effect (outage.js) draws its own banner: hide ours meanwhile
+        if (this.bannerOverride != null) banner = this.bannerOverride;
         this.banner = banner;                               // test hook
 
         // "Reached 100": the ghost KPI pulses red <-> blue (still semi-transparent)

@@ -13,9 +13,12 @@ EVENT_KINDS = {
     "audio_play": "audio", "audio_stop": None,
     "video_play": "video", "video_stop": None,
     "image_show": "image", "image_hide": None,
+    "slideshow": None, "slideshow_stop": None, "fade_black": None, "outage": None,
     "bar": None, "bar_release": None,
 }
 BAR_COUNT = 7
+SLIDE_INTERVAL = (0.5, 3600)
+FADE_BLACK_SECS = (0, 60)
 
 
 def kind_of(file):
@@ -34,6 +37,20 @@ def _is_int(v):
     if isinstance(v, bool):
         return False
     return isinstance(v, int) or (isinstance(v, float) and v.is_integer())
+
+
+def _in_range(v, lo, hi):
+    return not isinstance(v, bool) and isinstance(v, (int, float)) and lo <= v <= hi
+
+
+def media_files(ev):
+    """Media file names referenced by an event (file, or files of a slideshow)."""
+    if not isinstance(ev, dict):
+        return []
+    if isinstance(ev.get("files"), list):
+        return [f for f in ev["files"] if isinstance(f, str) and f]
+    f = ev.get("file")
+    return [f] if isinstance(f, str) and f else []
 
 
 def validate_event(ev):
@@ -58,7 +75,7 @@ def validate_event(ev):
             errs.append("value deve essere un intero 1..100")
     if t in ("power", "chaos", "amazonia", "bagai") and not isinstance(ev.get("on"), bool):
         errs.append("on deve essere true/false")
-    if t == "power" and "level" in ev:
+    if t in ("power", "outage") and "level" in ev:
         lv = ev["level"]
         if not _is_int(lv) or not (1 <= lv <= 100):
             errs.append("level deve essere un intero 1..100")
@@ -81,6 +98,23 @@ def validate_event(ev):
         errs.append("muted deve essere true/false")
     if t == "video_play" and "end" in ev and ev["end"] not in ("close", "hold"):
         errs.append("end deve essere close o hold")
+    if t == "slideshow":
+        files = ev.get("files")
+        if not isinstance(files, list) or not files:
+            errs.append("files: scegliere almeno un'immagine")
+        else:
+            for i, f in enumerate(files):
+                n = "files[%d]" % (i + 1)
+                if not isinstance(f, str) or not f:
+                    errs.append(n + ": nome mancante")
+                elif re.search(r"[\\/]", f) or f.startswith("."):
+                    errs.append(n + ": solo nome, senza percorso")
+                elif kind_of(f) != "image":
+                    errs.append(n + ": estensione non valida per image")
+        if "interval" in ev and not _in_range(ev["interval"], *SLIDE_INTERVAL):
+            errs.append("interval deve essere un numero di secondi 0.5..3600")
+    if t == "fade_black" and "duration" in ev and not _in_range(ev["duration"], *FADE_BLACK_SECS):
+        errs.append("duration deve essere un numero di secondi 0..60")
     if t == "bar":
         b, v = ev.get("bar"), ev.get("value")
         if not _is_int(b) or not (1 <= b <= BAR_COUNT):

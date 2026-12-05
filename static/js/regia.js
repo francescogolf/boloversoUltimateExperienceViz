@@ -248,6 +248,21 @@ function renderMedia(s) {
         setText(vBox.querySelector(".tm"), fmtTime(v.t) + " / " + fmtTime(v.dur));
         setBar(vBox.querySelector(".bar > i"), v.t, v.dur);
     }
+
+    // screen: blackout effect / black / slideshow / image (null = dashboard)
+    const sc = s.screen || {}, st = s.state || {};
+    let txt = "";
+    if (sc.outage) txt = "BLACKOUT in corso (" + sc.outage + ")";
+    else if (sc.black) txt = "NERO";
+    if (st.slideshow) txt += (txt ? " · " : "") + "SLIDESHOW " + (sc.slide || "-") + "/" + st.slideshow.files +
+        " ogni " + st.slideshow.interval + " s" + (sc.image ? " — " + sc.image : "");
+    else if (st.image) txt += (txt ? " · " : "") + "IMMAGINE " + st.image;
+    const scBox = $("media-screen");
+    if (cache.scKey !== txt) {
+        cache.scKey = txt;
+        scBox.textContent = "";
+        if (txt) scBox.appendChild(el("div", "media-line", "Schermo: " + txt));
+    }
 }
 function setBar(i, t, dur) {
     if (!i) return;

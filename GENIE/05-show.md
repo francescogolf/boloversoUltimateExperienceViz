@@ -45,6 +45,10 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | `video_stop` | — | |
 | `image_show` | `file` (.png .jpg .jpeg .webp .gif) | schermo nero + immagine (contain), copre tutto |
 | `image_hide` | — | |
+| `slideshow` | `files` lista di immagini (≥ 1, in ordine), `interval` secondi 0.5..3600 (default 5) (v0.99i) | slideshow a schermo intero, stessa interfaccia di `image_show`; cicla finché `slideshow_stop` o un altro evento di visualizzazione (§20.1) |
+| `slideshow_stop` | — (v0.99i) | chiude slideshow/immagine e torna ai grafici |
+| `fade_black` | `duration` secondi 0..60 (default 3) (v0.99i) | sfuma a nero completo sopra tutto; resta nero fino al prossimo evento di visualizzazione (§20.2) |
+| `outage` | `level` int 1..100 (facoltativo, default 30 da spento) (v0.99i) | BLACKOUT: guasto elettrico di 5 s da DISCONNECTED, poi ripartenza veloce "UPS" (§20.3) |
 
 Comuni: `id` (stringa unica, obbligatoria), `label` e `notes` opzionali (solo per regia/editor). Validazione: `validateShow()` in state.js (client) e la sua copia Python nel server (stesse regole, stessi messaggi in italiano). Un file media inesistente NON è un errore di validazione: è un **warning** al salvataggio e un errore runtime in regia.
 
@@ -84,7 +88,8 @@ Tutti sotto `static/js/show/`, ES modules, nessuna dipendenza esterna.
 | `sequencer.js` | `Sequencer` | carica show, cursor, `next()`, `prev()`, `goto(i)`, `reload()`; applica stati a engine/image; lancia media |
 | `audio.js` | `AudioManager` | `play(cueId, url, {mode, volume, loop, file})`, `stopAll()`, `stopCue(cueId)`, `status()`; max 8 voci (oltre: ferma la più vecchia); rilascio elementi a fine/stop (`pause(); removeAttribute('src'); load()`) |
 | `video.js` | `VideoPlayer` | finto player full-screen (vedi §6); `play(cueId, url, file, volume)`, `stop()`, `tick()`, `status()`; un solo video, smontato a stop/fine/errore |
-| `image.js` | `ImageLayer` | `show(url, file, cueId)`, `preload(url)`, `hide()`; fade 300 ms; cache LRU di immagini decodificate (max 5, bitmap grandi); `hide()` annulla le richieste pendenti |
+| `image.js` | `ImageLayer` | `show(url, file, cueId)`, `slideshow(urls, files, intervalMs, cueId, key)`, `preload(url)`, `hide()`; fade 300 ms; cache LRU di immagini decodificate (max 5, bitmap grandi); `hide()` annulla le richieste pendenti e ferma lo slideshow |
+| `black.js` | `BlackLayer` | velo nero `#black-layer` (z 1150): `fadeIn(ms)`, `clear(ms)`, `set(on)`; `covering` a nero pieno (v0.99i) |
 | `link.js` | `Link` | BroadcastChannel `viz-show` (vedi §5) |
 | `fps.js` | `FpsMeter` | FPS media 1 s; minimo dall'ultimo reset che include anche gli stall visibili > 500 ms |
 
@@ -92,9 +97,9 @@ Il sequencer precarica l'immagine del cue successivo (`preload`) se è un `image
 
 `engine.js` aggiunge setter espliciti SENZA reset impliciti: `setLevel(x01)`, `setPower(bool)`, `setChaos(bool)` (usati dal sequencer). I metodi esistenti `nudge/togglePower/toggleChaos` restano per i tasti manuali.
 
-Livelli z-index: dashboard < overlay chaos (999) < `#video-layer` (1000) < `#image-layer` (1100).
+Livelli z-index: dashboard < overlay chaos (999) < `#video-layer` (1000) < `#outage-layer` (1050, solo durante il BLACKOUT) < `#image-layer` (1100) < `#black-layer` (1150).
 
-**Pausa rendering**: quando video o immagine coprono completamente lo schermo (opacità piena), il loop NON chiama `update()` di grafici e overlay; `engine.step/tick` continuano. Esposto come `renderPaused`.
+**Pausa rendering**: quando video, immagine/slideshow o velo nero coprono completamente lo schermo (opacità piena), il loop NON chiama `update()` di grafici e overlay; `engine.step/tick` continuano. Esposto come `renderPaused`.
 
 **Robustezza**: ogni operazione media è in try/catch; `play()` rifiutato (autoplay, file mancante, codec) → errore registrato e inviato alla regia, la sequenza prosegue. `window.onerror`/`unhandledrejection` → registrati. Errori: ultimi 20 `{ts, msg, cueId}`.
 
@@ -113,7 +118,9 @@ __viz.engine, __viz.charts            // già esistenti
 __viz.seq        // Sequencer: .cursor, .events, .state, next(), prev(), goto(i), reload() (Promise)
 __viz.audio      // AudioManager: .voices (array {cueId, file, el}), status()
 __viz.video      // VideoPlayer: .el (HTMLVideoElement|null), .cueId, status()
-__viz.image      // ImageLayer: .current (file|null), .visible (bool)
+__viz.image      // ImageLayer: .current (file|null), .visible (bool), .slideKey, .slideIndex, .slideCount
+__viz.black      // BlackLayer: .on, .covering, .opacity
+__viz.outage     // OutageFX: .active, .phase, .recovered, .frames
 __viz.fps        // FpsMeter: .fps, .min, reset()
 __viz.errors     // array errori
 __viz.status()   // oggetto status (§5)
@@ -130,7 +137,9 @@ Palco → tutti:
 ```
 { "type": "status",
   "cursor": 3, "total": 12, "title": "...",
-  "state":  { "level": 80, "power": true, "chaos": false, "image": null },   // stato di sequenza
+  "state":  { "level": 80, "power": true, "chaos": false, "amazonia": false, "bagai": false, "image": null,
+              "slideshow": null, "black": false },          // stato di sequenza (slideshow: {files: n, interval})
+  "screen": { "image": null, "slide": 0, "black": false, "outage": "" },   // cosa copre il palco ora (v0.99i)
   "engine": { "level": 0.79, "power": 1, "chaos": 0, "peak": 0 },          // valori live arrotondati a 2 decimali
   "audio":  [ { "cueId": "c_a4", "file": "x.mp3", "t": 12.3, "dur": 180.0, "loop": false } ],
   "video":  { "cueId": "c_a6", "file": "x.mkv", "t": 3.2, "dur": 95.0 } | null,
@@ -434,3 +443,31 @@ ECG (col 4, riga 3) sta esattamente sotto battito/pressione: cuore ed ECG adiace
 
 ### 19.4 Test
 `tests/unit/bagai.test.mjs`, `tests/e2e/test_22_v099h.py` (anche KPI nascosto e aurora in chaos); `test_18_amazonia.py` ora accetta le torri entro ±5° dalla posa reale.
+
+## 20. v0.99i — SLIDESHOW, SFUMA A NERO, BLACKOUT
+
+Stato: due nuovi campi `slideshow` (`null` o `{id, files, interval}`) e `black` (bool). Gli "eventi di visualizzazione" (`VISUAL_EVENTS` in `state.js`) sono quelli che tolgono l'immagine (`CLEARS_IMAGE`: level, power, chaos, amazonia, bagai, disconnect, video_play, image_hide, bar, bar_release, slideshow_stop, outage) più `image_show` e `slideshow`. Audio, `video_stop` e `fade_black` NON lo sono.
+
+### 20.1 SLIDESHOW (`slideshow`, `slideshow_stop`)
+- Editor: lista ordinata di immagini (↑ ↓ ✕, `data-testid=f-slide-item/f-slide-up/f-slide-down/f-slide-del`), select "+ aggiungi immagine" (`f-slide-add`), "CICLA OGNI (secondi)" (`f-interval`). Il server segnala come warning ogni file della lista mancante in `media/` (`show_model.media_files`).
+- Palco (`ImageLayer.slideshow`): stessa interfaccia delle foto (nero, `contain`, fade 300 ms in apertura/chiusura); ogni slide entra con una dissolvenza incrociata di 300 ms (un `<img>` temporaneo che poi viene rimosso: a regime c'è sempre un solo `<img>`) e resta `interval` secondi; poi ricomincia dalla prima. La slide successiva viene precaricata; un file che non si carica viene segnalato e saltato (se nessuno si carica lo slideshow si chiude). Il sequencer precarica anche la prima immagine di uno slideshow in arrivo.
+- Si interrompe solo con `slideshow_stop` o un altro evento di visualizzazione (`image_show` lo sostituisce con l'immagine singola). Indietro su `slideshow_stop` lo fa ripartire dalla prima slide. Un evento audio non lo tocca (stessa chiave → nessun riavvio).
+- Regia: riga "Schermo: SLIDESHOW n/m ogni X s — file" nel pannello media (`media-screen`).
+
+### 20.2 SFUMA A NERO (`fade_black`)
+- `BlackLayer` (`static/js/show/black.js`): velo nero a tutto schermo **sopra tutto** (grafici, video, immagini), opacità lineare da 0 a 1 in `duration` secondi. A nero pieno `covering` = true e il rendering dei grafici va in pausa.
+- Sotto restano immagine/slideshow/video (il video e l'audio continuano). Il prossimo evento di visualizzazione toglie il nero in 0,6 s. Indietro / goto riallineano il nero senza animazione.
+
+### 20.3 BLACKOUT (`outage`, `static/js/charts/outage.js`, `OutageFX`)
+- Pensato da usare dopo DISCONNECTED. Stato: come POWER ON (`power = true`, `level` dell'evento o 30 da spento); toglie immagine/slideshow/nero, il sequencer ferma il video; l'audio continua (un `audio_play` "insieme al precedente" non interrompe l'effetto).
+- Motore: `cutPower()` porta la potenza a 0 all'istante; `setPower(true, fast)` usa la rampa veloce "UPS" (`POWER_FAST_RATE` 3.2/s, piena potenza in ~1,5 s). Il sequencer NON accende subito: l'accensione la fa l'effetto a 3,2 s.
+- Effetto (canvas `#outage-layer` z 1050 + `transform`/`filter` su `#dashboard`), 5 s esatti, guidato da timer (il disegno da rAF):
+  - 0–0,35 s **surge**: DISCONNECTED e POWER OUTAGE (rosso, stesso punto e corpo del banner) si contendono lo schermo, primo lampo d'arco.
+  - 0,35–2,3 s **guasto**: sfarfallio e brown-out della luminosità, buchi neri di 40–140 ms, bande di neve e strappi orizzontali, barra scura a 50 Hz che scorre, scariche elettriche con ramificazioni e bagliore, scossoni (anche skew); POWER OUTAGE glitchato (RGB split, fette spostate) che si spegne a poco a poco.
+  - 2,3–3,0 s **collasso**: spegnimento da tubo catodico (immagine → riga → punto → nero).
+  - 3,0–3,6 s **UPS**: su nero compare in ambra "⚡ UPS ONLINE" con la riga "BATTERY 100% · LOAD TRANSFER OK · REBOOTING" digitata; a 3,2 s torna la potenza (rampa veloce) e parte CONNECTED.
+  - 3,6–5,0 s **ripartenza**: una linea di scansione scende e scopre i grafici, due brevi sfarfallii, la scritta UPS sfuma, gli scossoni si smorzano. A 5 s tutto è pulito.
+- Il banner del trend è nascosto durante l'effetto (`TrendChart.bannerOverride`). Un evento di visualizzazione durante l'effetto lo chiude subito ripristinando la potenza (`finish()`); indietro/goto lo interrompono senza ripristino (`abort()`, poi si applica lo stato).
+
+### 20.4 Test
+`tests/unit/screen_events.test.mjs`, `tests/test_api.py::test_slideshow_fade_black_outage`, `tests/e2e/test_23_screen_events.py`.

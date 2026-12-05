@@ -82,9 +82,9 @@ def create_app(show_file=None, media_dir=None):
         # Missing media files are warnings, not errors.
         warnings = []
         for i, ev in enumerate(show["events"]):
-            f = ev.get("file")
-            if f and not os.path.isfile(os.path.join(app.config["MEDIA_DIR"], f)):
-                warnings.append("evento %d (%s): file non trovato: %s" % (i + 1, ev["id"], f))
+            for f in show_model.media_files(ev):
+                if not os.path.isfile(os.path.join(app.config["MEDIA_DIR"], f)):
+                    warnings.append("evento %d (%s): file non trovato: %s" % (i + 1, ev["id"], f))
 
         # Atomic save: tmp file in the same dir, keep previous version as .bak.
         path = app.config["SHOW_FILE"]
