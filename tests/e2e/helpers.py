@@ -195,11 +195,7 @@ def ref_state(events, cursor):
         elif t == "disconnect":
             s["power"] = False
         elif t == "outage":
-            if isinstance(ev.get("level"), int):
-                s["level"] = ev["level"]
-            elif not prev["power"]:
-                s["level"] = 30
-            s["power"] = True
+            s["power"] = False
         elif t == "slideshow":
             s["slideshow"] = {"id": ev["id"], "files": list(ev["files"]),
                               "interval": min(3600, max(0.5, ev.get("interval", 5)))}

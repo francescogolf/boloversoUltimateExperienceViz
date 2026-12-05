@@ -48,7 +48,7 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | `slideshow` | `files` lista di immagini (≥ 1, in ordine), `interval` secondi 0.5..3600 (default 5) (v0.99i) | slideshow a schermo intero, stessa interfaccia di `image_show`; cicla finché `slideshow_stop` o un altro evento di visualizzazione (§20.1) |
 | `slideshow_stop` | — (v0.99i) | chiude slideshow/immagine e torna ai grafici |
 | `fade_black` | `duration` secondi 0..60 (default 3) (v0.99i) | sfuma a nero completo sopra tutto; resta nero fino al prossimo evento di visualizzazione (§20.2) |
-| `outage` | `level` int 1..100 (facoltativo, default 30 da spento) (v0.99i) | BLACKOUT: guasto elettrico di 5 s da DISCONNECTED, poi ripartenza veloce "UPS" (§20.3) |
+| `outage` | — (v0.99i) | BLACKOUT: guasto elettrico di 10 s da DISCONNECTED; l'"UPS" riaccende lo schermo ma resta DISCONNECTED, mai CONNECTED (§20.3) |
 
 Comuni: `id` (stringa unica, obbligatoria), `label` e `notes` opzionali (solo per regia/editor). Validazione: `validateShow()` in state.js (client) e la sua copia Python nel server (stesse regole, stessi messaggi in italiano). Un file media inesistente NON è un errore di validazione: è un **warning** al salvataggio e un errore runtime in regia.
 
@@ -459,15 +459,15 @@ Stato: due nuovi campi `slideshow` (`null` o `{id, files, interval}`) e `black` 
 - Sotto restano immagine/slideshow/video (il video e l'audio continuano). Il prossimo evento di visualizzazione toglie il nero in 0,6 s. Indietro / goto riallineano il nero senza animazione.
 
 ### 20.3 BLACKOUT (`outage`, `static/js/charts/outage.js`, `OutageFX`)
-- Pensato da usare dopo DISCONNECTED. Stato: come POWER ON (`power = true`, `level` dell'evento o 30 da spento); toglie immagine/slideshow/nero, il sequencer ferma il video; l'audio continua (un `audio_play` "insieme al precedente" non interrompe l'effetto).
-- Motore: `cutPower()` porta la potenza a 0 all'istante; `setPower(true, fast)` usa la rampa veloce "UPS" (`POWER_FAST_RATE` 3.2/s, piena potenza in ~1,5 s). Il sequencer NON accende subito: l'accensione la fa l'effetto a 3,2 s.
-- Effetto (canvas `#outage-layer` z 1050 + `transform`/`filter` su `#dashboard`), 5 s esatti, guidato da timer (il disegno da rAF):
-  - 0–0,35 s **surge**: DISCONNECTED e POWER OUTAGE (rosso, stesso punto e corpo del banner) si contendono lo schermo, primo lampo d'arco.
-  - 0,35–2,3 s **guasto**: sfarfallio e brown-out della luminosità, buchi neri di 40–140 ms, bande di neve e strappi orizzontali, barra scura a 50 Hz che scorre, scariche elettriche con ramificazioni e bagliore, scossoni (anche skew); POWER OUTAGE glitchato (RGB split, fette spostate) che si spegne a poco a poco.
-  - 2,3–3,0 s **collasso**: spegnimento da tubo catodico (immagine → riga → punto → nero).
-  - 3,0–3,6 s **UPS**: su nero compare in ambra "⚡ UPS ONLINE" con la riga "BATTERY 100% · LOAD TRANSFER OK · REBOOTING" digitata; a 3,2 s torna la potenza (rampa veloce) e parte CONNECTED.
-  - 3,6–5,0 s **ripartenza**: una linea di scansione scende e scopre i grafici, due brevi sfarfallii, la scritta UPS sfuma, gli scossoni si smorzano. A 5 s tutto è pulito.
-- Il banner del trend è nascosto durante l'effetto (`TrendChart.bannerOverride`). Un evento di visualizzazione durante l'effetto lo chiude subito ripristinando la potenza (`finish()`); indietro/goto lo interrompono senza ripristino (`abort()`, poi si applica lo stato).
+- Pensato da usare dopo DISCONNECTED. Stato: come DISCONNECTED (`power = false`, livello invariato; un eventuale campo `level` di versioni precedenti viene ignorato); toglie immagine/slideshow/nero, il sequencer ferma il video; l'audio continua (un `audio_play` "insieme al precedente" non interrompe l'effetto). Un POWER ON successivo riaccende come dopo un DISCONNECTED (livello 30 o quello dell'evento) e solo allora compare CONNECTED.
+- Motore: `cutPower()` porta la potenza a 0 all'istante (anche se si parte da grafici accesi). La potenza non viene mai riaccesa dall'effetto, quindi CONNECTED non compare mai.
+- Effetto (canvas `#outage-layer` z 1050 + `transform`/`filter` su `#dashboard`), **10 s** esatti (`OUTAGE_MS`), guidato da timer (il disegno da rAF):
+  - 0–0,6 s **surge**: DISCONNECTED e POWER OUTAGE (rosso, stesso punto e corpo del banner) si contendono lo schermo, primo lampo d'arco.
+  - 0,6–5,6 s **guasto**: sfarfallio e brown-out della luminosità, buchi neri di 40–140 ms, bande di neve e strappi orizzontali, barra scura a 50 Hz che scorre, scariche elettriche con ramificazioni e bagliore, scossoni (anche skew); POWER OUTAGE glitchato (RGB split, fette spostate) che si spegne a poco a poco.
+  - 5,6–6,6 s **collasso**: spegnimento da tubo catodico (immagine → riga → punto → nero).
+  - 6,6–7,8 s **UPS**: su nero compare in ambra "⚡ UPS ONLINE" con la riga "BATTERY 100% · LOAD TRANSFER OK · REBOOTING" digitata (hook `recovered` a 6,9 s).
+  - 7,8–10 s **ripartenza**: una linea di scansione scende e scopre i grafici, ancora in **DISCONNECTED** (linee a 0, scritta rossa), due brevi sfarfallii, la scritta UPS sfuma, gli scossoni si smorzano. A 10 s tutto è pulito.
+- Il banner del trend è nascosto fino alla ripartenza (`TrendChart.bannerOverride`), poi torna DISCONNECTED. Un evento di visualizzazione durante l'effetto lo chiude subito (`finish()`); indietro/goto lo interrompono (`abort()`, poi si applica lo stato).
 
 ### 20.4 Test
 `tests/unit/screen_events.test.mjs`, `tests/test_api.py::test_slideshow_fade_black_outage`, `tests/e2e/test_23_screen_events.py`.

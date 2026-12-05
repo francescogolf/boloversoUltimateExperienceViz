@@ -95,8 +95,8 @@ class TestFadeBlack(E2EBase):
 
 
 class TestOutage(E2EBase):
-    def test_five_second_effect_then_ups_restart(self):
-        evs = [disconnect(), outage(level=70)]
+    def test_ten_second_effect_then_back_to_disconnected(self):
+        evs = [disconnect(), outage()]
         p = self.open_stage(evs)
         self.right(p)
         self.wait(p, "__viz.engine.power === 0", 5000)
@@ -110,19 +110,28 @@ class TestOutage(E2EBase):
         self.assertEqual(p.evaluate("__viz.engine.power"), 0)
         self.wait(p, "__viz.outage.phase === 'fault'", 1500)
         self.assertEqual(p.evaluate("getComputedStyle(document.querySelector('#outage-layer')).display"), "block")
-        self.wait(p, "__viz.outage.phase === 'collapse'", 3000)
+        # the banner must never read CONNECTED during the whole effect
+        p.evaluate("window.__banners = new Set(); window.__bt = setInterval(() => "
+                   "__banners.add(%s), 50)" % BANNER)
+        self.wait(p, "__viz.outage.phase === 'collapse'", 6500)
         self.assertFalse(p.evaluate("__viz.outage.recovered"))
         self.assertEqual(p.evaluate("__viz.engine.power"), 0)
-        self.wait(p, "__viz.outage.recovered", 2000)                    # UPS kicks in
-        self.wait(p, "!__viz.outage.active", 3000)
+        self.wait(p, "__viz.outage.recovered", 2500)                    # UPS kicks in
+        self.wait(p, "__viz.outage.phase === 'restart'", 2000)
+        p.wait_for_timeout(300)
+        self.assertEqual(p.evaluate(BANNER), "DISCONNECTED")            # dashboard back, still off
+        self.wait(p, "!__viz.outage.active", 3500)
         took = p.evaluate("performance.now()") - t0
-        self.assertGreater(took, 4600)
-        self.assertLess(took, 5800)
+        self.assertGreater(took, 9600)
+        self.assertLess(took, 10900)
         self.assertEqual(p.evaluate("getComputedStyle(document.querySelector('#outage-layer')).display"), "none")
         self.assertEqual(p.evaluate("document.getElementById('dashboard').style.transform"), "")
         self.assertEqual(p.evaluate("document.getElementById('dashboard').style.filter"), "")
-        self.assertGreater(p.evaluate("__viz.engine.power"), 0.9)       # fast restart
-        self.assertEqual(p.evaluate(BANNER), "CONNECTED")
+        p.wait_for_timeout(1000)
+        self.assertEqual(p.evaluate("__viz.engine.power"), 0)           # stays DISCONNECTED
+        self.assertEqual(p.evaluate(BANNER), "DISCONNECTED")
+        self.assertNotIn("CONNECTED", p.evaluate("clearInterval(__bt), [...__banners]"))
+        self.assertEqual(self.state(p), ref_state(evs, 2))
         self.assertGreater(p.evaluate("__viz.outage.frames"), 60)
         self.assertEqual(self.pageerrors, [])
 
@@ -130,24 +139,27 @@ class TestOutage(E2EBase):
         p = self.open_stage([disconnect(), outage(), level(60)])
         self.right(p, 2)
         self.wait(p, "__viz.outage.phase === 'fault'", 2000)
-        self.right(p)                                                    # level: effect over, power on
+        self.right(p)                                                    # level: effect over at once
         self.wait(p, "!__viz.outage.active", 500)
-        self.assertEqual(p.evaluate("__viz.engine.targetPower"), 1)
-        self.left(p, 2)                                                  # back to DISCONNECTED
-        self.wait(p, "__viz.engine.targetPower === 0", 500)
+        self.assertEqual(p.evaluate("__viz.engine.targetPower"), 0)
+        self.left(p)                                                     # undo level: no restart
+        p.wait_for_timeout(300)
+        self.assertFalse(p.evaluate("__viz.outage.active"))
+        self.left(p)                                                     # back to DISCONNECTED
         self.right(p)
         self.wait(p, "__viz.outage.active", 1000)
         self.left(p)                                                     # undo mid-effect
         self.wait(p, "!__viz.outage.active", 500)
         self.assertEqual(p.evaluate("__viz.engine.targetPower"), 0)
-        p.wait_for_timeout(3500)
-        self.assertEqual(p.evaluate("__viz.engine.targetPower"), 0)     # no late recovery
+        p.wait_for_timeout(7500)
+        self.assertEqual(p.evaluate("__viz.engine.targetPower"), 0)
+        self.assertFalse(p.evaluate("__viz.outage.recovered"))          # no late timer
         self.assertEqual(self.pageerrors, [])
 
 
 class TestEditorAndRegia(E2EBase):
     def test_editor_forms(self):
-        self.write_show([slideshow([PNG], interval=2, id="s1"), fade_black(3, id="f1"), outage(level=45, id="o1")])
+        self.write_show([slideshow([PNG], interval=2, id="s1"), fade_black(3, id="f1"), outage(id="o1")])
         ed = self.open_editor()
         self.assertEqual(ed.locator(tid("f-slide-item")).count(), 1)
         ed.locator(tid("f-slide-add")).select_option(ALT)
@@ -162,7 +174,7 @@ class TestEditorAndRegia(E2EBase):
         ed.locator(tid("event-row")).nth(1).click()
         self.assertEqual(ed.locator(tid("f-duration")).input_value(), "3")
         ed.locator(tid("event-row")).nth(2).click()
-        self.assertEqual(ed.locator(tid("f-outage-level")).input_value(), "45")
+        self.assertEqual(ed.locator(tid("f-outage-level")).count(), 0)    # no level: stays DISCONNECTED
 
     def test_regia_shows_screen_state(self):
         st = self.open_stage([slideshow([PNG, ALT], interval=1)])

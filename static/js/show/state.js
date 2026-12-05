@@ -125,11 +125,9 @@ export function applyEvent(state, ev) {
             s.power = false;
             break;
         case "outage":
-            // blackout effect (5 s) ending with the stage powered by the "UPS":
-            // same level rule as POWER ON (event level, else 30 from off)
-            if (Number.isFinite(ev.level)) s.level = clampLevel(ev.level);
-            else if (!state.power) s.level = RESET_LEVEL;
-            s.power = true;
+            // blackout effect (5 s): the "UPS" brings the screen back, but the
+            // stage stays DISCONNECTED (= power off, never CONNECTED)
+            s.power = false;
             break;
         case "image_show":
             if (typeof ev.file === "string" && ev.file) s.image = ev.file;
@@ -241,7 +239,6 @@ export function describeEvent(ev) {
             return t + " " + n + (n === 1 ? " immagine" : " immagini") + " ogni " + slideInterval(ev) + " s";
         }
         case "fade_black": return t + " (" + fadeBlackSecs(ev) + " s)";
-        case "outage": return t + (Number.isFinite(ev.level) ? " → " + ev.level : "");
         default: return t;
     }
 }
@@ -264,7 +261,7 @@ export function validateEvent(ev) {
     if (ev.type === "power" || ev.type === "chaos" || ev.type === "amazonia" || ev.type === "bagai") {
         if (typeof ev.on !== "boolean") errs.push("on deve essere true/false");
     }
-    if ((ev.type === "power" || ev.type === "outage") && ev.level !== undefined &&
+    if (ev.type === "power" && ev.level !== undefined &&
         (!Number.isInteger(ev.level) || ev.level < 1 || ev.level > 100))
         errs.push("level deve essere un intero 1..100");
     if (meta.kind) {
