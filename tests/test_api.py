@@ -312,7 +312,6 @@ class TestPutInvalid(ApiTestCase):
             (ev(id="s", type="slideshow", files=["a.png"], interval="5"), "interval deve essere un numero di secondi 0.5..3600"),
             (ev(id="b", type="fade_black", duration=61), "duration deve essere un numero di secondi 0..60"),
             (ev(id="b", type="fade_black", duration=True), "duration deve essere un numero di secondi 0..60"),
-            (ev(id="o", type="outage", level=0), "level deve essere un intero 1..100"),
         ]
         for e, msg in bad:
             with self.subTest(ev=e):

@@ -92,7 +92,7 @@ app.js
 ├── charts/vitals.js          HeartRateTile, PressureTile (DOM)
 ├── version.js                APP_NAME "B.A.G.A.I.", APP_VERSION "0.99"
 ├── charts/overlay.js         OverlayFX       (Canvas full-screen)
-├── charts/outage.js          OutageFX        (Canvas full-screen: BLACKOUT 5 s + ripartenza UPS)
+├── charts/outage.js          OutageFX        (Canvas full-screen: BLACKOUT 10 s, ripartenza UPS su DISCONNECTED)
 ├── show/sequencer.js         Sequencer  → usa state.js, engine, audio, video, image
 ├── show/audio.js             AudioManager
 ├── show/video.js             VideoPlayer

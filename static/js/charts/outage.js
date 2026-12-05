@@ -1,22 +1,22 @@
-// OutageFX — "BLACKOUT" event: a 5 s electrical fault, then a quick restart on the
+// OutageFX — "BLACKOUT" event: a 10 s electrical fault, then a quick restart on the
 // UPS (gruppo di continuità). Full-screen canvas (z-index 1050: above the video,
 // below images and the black veil) plus CSS jitter/brightness on #dashboard.
 //
-// Timeline (ms from start, see GENIE/05-show.md §20.3):
-//   0    –  350  SURGE     DISCONNECTED -> "POWER OUTAGE" (red), first arc flash
-//   350  – 2300  FAULT     flicker, black drop-outs, static bands, horizontal tears,
+// Timeline (ms from start, see GENIE/05-show.md §20.3); power is never restored:
+//   0    –  600  SURGE     DISCONNECTED -> "POWER OUTAGE" (red), first arc flash
+//   600  – 5600  FAULT     flicker, black drop-outs, static bands, horizontal tears,
 //                          electric arcs, rolling 50 Hz bar, brown-out; the dashboard
 //                          shakes and its brightness jumps; POWER OUTAGE glitches
-//   2300 – 3000  COLLAPSE  CRT switch-off: white line -> dot -> total black
-//   3000 – 3600  UPS       amber "UPS ONLINE" + status line; at 3200 power comes back
-//                          (fast ramp) under the black
-//   3600 – 5000  RESTART   scan line sweeps down revealing the dashboard, two short
+//   5600 – 6600  COLLAPSE  CRT switch-off: white line -> dot -> total black
+//   6600 – 7800  UPS       amber "UPS ONLINE" + status line (screen back at 6900)
+//   7800 – 10000 RESTART   scan line sweeps down revealing the dashboard, still
+//                          DISCONNECTED (power stays off, never CONNECTED), two short
 //                          flickers, the UPS text fades out; shake decays to zero
-// Timers drive the logic (power cut / recovery / end), rAF only draws, so the
+// Timers drive the logic (power cut / screen back / end), rAF only draws, so the
 // effect ends on time even if frames are dropped.
 
-export const OUTAGE_MS = 5000;
-const T_FAULT = 350, T_COLLAPSE = 2300, T_UPS = 3000, T_RECOVER = 3200, T_RESTART = 3600;
+export const OUTAGE_MS = 10000;
+const T_FAULT = 600, T_COLLAPSE = 5600, T_UPS = 6600, T_RECOVER = 6900, T_RESTART = 7800;
 const RED = "#ff3333", AMBER = "#ffb000";
 
 function rnd(a, b) { return a + Math.random() * (b - a); }
@@ -29,11 +29,10 @@ export class OutageFX {
         this.trend = opts.trend || null;           // TrendChart: banner position + size
         this.active = false;
         this.phase = "";            // surge | fault | collapse | ups | restart (test hook)
-        this.recovered = false;     // power restored (test hook)
+        this.recovered = false;     // UPS on: screen back (test hook)
         this.frames = 0;            // frames drawn (test hook)
         this._t0 = 0;
         this._timers = [];
-        this._onRecover = null;
         this._arcs = [];
         this._drop = 0;             // black drop-out until this time (ms)
         this._noise = null;
@@ -66,7 +65,7 @@ export class OutageFX {
         this._cv.height = this._h;
     }
 
-    // opts.onCut(): power to exactly 0 now; opts.onRecover(): power back (fast)
+    // opts.onCut(): power to exactly 0 now
     start(opts) {
         opts = opts || {};
         this.abort();
@@ -79,7 +78,6 @@ export class OutageFX {
         this._arcs = [];
         this._drop = 0;
         this._t0 = performance.now();
-        this._onRecover = opts.onRecover || null;
         try { if (opts.onCut) opts.onCut(); } catch (e) { /* ignore */ }
         this._cv.style.display = "block";
         if (this.trend) this.trend.bannerOverride = "";       // we draw the banner ourselves
@@ -88,25 +86,17 @@ export class OutageFX {
     }
 
     _recover() {
-        if (!this.active || this.recovered) return;
-        this.recovered = true;
-        var f = this._onRecover;
-        this._onRecover = null;
-        try { if (f) f(); } catch (e) { /* ignore */ }
+        if (this.active) this.recovered = true;
     }
 
-    // Jump to the end NOW, restoring power (a later visual cue interrupts the effect).
+    // Jump to the end NOW (a later visual cue interrupts the effect).
     finish() {
-        if (!this.active) return;
-        this._recover();
-        this._end();
+        if (this.active) this._end();
     }
 
-    // Stop without restoring power (undo / goto: the sequencer applies the state).
+    // Stop (undo / goto: the sequencer then applies the state).
     abort() {
-        if (!this.active) return;
-        this._onRecover = null;
-        this._end();
+        if (this.active) this._end();
     }
 
     _end() {
@@ -114,7 +104,6 @@ export class OutageFX {
         this._timers = [];
         this.active = false;
         this.phase = "";
-        this._onRecover = null;
         if (this._cv) {
             this._ctx.clearRect(0, 0, this._w, this._h);
             this._cv.style.display = "none";
@@ -131,7 +120,7 @@ export class OutageFX {
         var t = now - this._t0;
         this.phase = t < T_FAULT ? "surge" : t < T_COLLAPSE ? "fault" : t < T_UPS ? "collapse" :
                      t < T_RESTART ? "ups" : "restart";
-        // CONNECTED may show again once the dashboard is revealed
+        // DISCONNECTED shows again once the dashboard is revealed
         if (this.trend) this.trend.bannerOverride = t < T_RESTART ? "" : null;
         var c = this._ctx, W = this._w, H = this._h;
         c.setTransform(1, 0, 0, 1, 0, 0);
@@ -259,16 +248,16 @@ export class OutageFX {
     _surge(c, W, H, t) {
         var b = this._bannerAt();
         // DISCONNECTED and POWER OUTAGE fight for ~350 ms
-        var outage = Math.random() < 0.35 + t / 500;
+        var outage = Math.random() < 0.35 + t / (T_FAULT * 1.4);
         // hide the real DISCONNECTED under a black plate, write ours
         c.fillStyle = "#000";
         c.fillRect(b.x - b.size * 4.4, b.y - b.size * 0.7, b.size * 8.8, b.size * 1.4);
         this._glitchText(c, outage ? "POWER OUTAGE" : "DISCONNECTED", b.x, b.y, b.size, RED, 1.5, 1);
-        if (t > 120 && t < 200) {                       // first arc flash
-            c.fillStyle = "rgba(220,235,255," + (0.55 * (1 - (t - 120) / 80)).toFixed(2) + ")";
+        if (t > 200 && t < 300) {                       // first arc flash
+            c.fillStyle = "rgba(220,235,255," + (0.55 * (1 - (t - 200) / 100)).toFixed(2) + ")";
             c.fillRect(0, 0, W, H);
         }
-        this._shake(t > 120 ? 6 : 2, t > 120 && t < 200 ? 2.2 : 1);
+        this._shake(t > 200 ? 6 : 2, t > 200 && t < 300 ? 2.2 : 1);
     }
 
     _fault(c, W, H, t, now) {

@@ -80,14 +80,13 @@ export class Sequencer {
         this.state = newS;
         var e = this.engine;
         var t = ev && ev.type;
-        // a display cue during a blackout ends it at once (power restored)
+        // a display cue during a blackout ends it at once
         if (VISUAL_EVENTS.has(t)) this._outageStop(true);
         try {
             // only changed fields + the event's primary field
             if (newS.level !== prevS.level || t === "level" ||
-                ((t === "power" || t === "outage") && ev.on !== false && Number.isFinite(ev.level))) e.setLevel(newS.level / 100);
-            // outage: power is cut and restored by the blackout effect (_media)
-            if (t !== "outage" && (newS.power !== prevS.power || t === "power" || t === "disconnect")) e.setPower(newS.power);
+                (t === "power" && ev.on === true && Number.isFinite(ev.level))) e.setLevel(newS.level / 100);
+            if (newS.power !== prevS.power || t === "power" || t === "disconnect" || t === "outage") e.setPower(newS.power);
             if (newS.chaos !== prevS.chaos || t === "chaos") e.setChaos(newS.chaos);
             if ((newS.amazonia !== prevS.amazonia || t === "amazonia") && typeof e.setAmazon === "function")
                 e.setAmazon(newS.amazonia);
@@ -204,11 +203,11 @@ export class Sequencer {
         } catch (err) { this._err("black: " + (err && err.message || err), null); }
     }
 
-    // End a running blackout effect. restore: power back on now (forward cue).
-    _outageStop(restore) {
+    // End a running blackout effect (forward cue: finish; undo/goto: abort).
+    _outageStop(forward) {
         var o = this.outage;
         if (!o || !o.active) return;
-        try { if (restore) o.finish(); else o.abort(); } catch (err) { /* ignore */ }
+        try { if (forward) o.finish(); else o.abort(); } catch (err) { /* ignore */ }
     }
 
     _media(ev) {
@@ -251,16 +250,13 @@ export class Sequencer {
         } catch (err) { this._err("media: " + (err && err.message || err), ev.id); }
     }
 
-    // Blackout: power to 0 at once, 5 s of fault, then the fast "UPS" power-on.
+    // Blackout: power to 0 at once, 5 s of fault, the "UPS" brings the screen
+    // back on the DISCONNECTED dashboard (power stays off).
     _startOutage() {
         var e = this.engine;
         var cut = function () { if (typeof e.cutPower === "function") e.cutPower(); else e.setPower(false); };
-        var up = function () { e.setPower(true, true); };
-        if (this.outage && typeof this.outage.start === "function") {
-            this.outage.start({ onCut: cut, onRecover: up });
-        } else {
-            up();                                   // no effect available: just power on
-        }
+        if (this.outage && typeof this.outage.start === "function") this.outage.start({ onCut: cut });
+        else cut();
     }
 
     _okFile(ev) {

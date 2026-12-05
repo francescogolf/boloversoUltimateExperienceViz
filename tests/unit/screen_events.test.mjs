@@ -42,18 +42,18 @@ test("fade_black: black until a display event; image/slideshow kept underneath",
         assert.equal(applyEvent(s, ev).black, false, ev.type);
 });
 
-test("outage: power on with the POWER ON level rule, removes image/slideshow/black", () => {
+test("outage: ends DISCONNECTED (power off, level kept), removes image/slideshow/black", () => {
     const off = S({ power: false, level: 70, image: "x.png", black: true });
     let s = applyEvent(off, { type: "outage" });
-    assert.equal(s.power, true);
-    assert.equal(s.level, 30);
+    assert.equal(s.power, false);
+    assert.equal(s.level, 70);
     assert.equal(s.image, null);
     assert.equal(s.black, false);
-    assert.equal(applyEvent(off, { type: "outage", level: 66 }).level, 66);
-    assert.equal(applyEvent(S({ level: 70 }), { type: "outage" }).level, 70);   // already on: kept
-    s = computeState([{ type: "disconnect" }, { type: "outage", level: 80 }], 2);
-    assert.equal(s.power, true);
-    assert.equal(s.level, 80);
+    assert.equal(applyEvent(off, { type: "outage", level: 66 }).level, 70);   // stray level ignored
+    s = applyEvent(S({ level: 40 }), { type: "outage" });                     // from power on: off too
+    assert.equal(s.power, false);
+    s = computeState([{ type: "disconnect" }, { type: "outage" }, { type: "power", on: true }], 3);
+    assert.equal(s.level, 30);                                                 // POWER ON after it: 30
 });
 
 test("validation and description", () => {
@@ -73,12 +73,12 @@ test("validation and description", () => {
         assert.deepEqual(validateEvent({ id: "a", type: "fade_black", duration: bad }),
             ["duration deve essere un numero di secondi 0..60"]);
     assert.deepEqual(validateEvent({ id: "a", type: "outage" }), []);
-    assert.deepEqual(validateEvent({ id: "a", type: "outage", level: 0 }), ["level deve essere un intero 1..100"]);
+    assert.deepEqual(validateEvent({ id: "a", type: "outage", level: 1 }), []);   // old field, ignored
     assert.equal(describeEvent(SS), "SLIDESHOW 2 immagini ogni 2 s");
     assert.equal(describeEvent({ type: "slideshow", files: ["a.png"] }), "SLIDESHOW 1 immagine ogni 5 s");
     assert.equal(describeEvent({ type: "slideshow_stop" }), "FINE SLIDESHOW");
     assert.equal(describeEvent({ type: "fade_black" }), "SFUMA A NERO (3 s)");
-    assert.equal(describeEvent({ type: "outage", level: 40 }), "BLACKOUT → 40");
+    assert.equal(describeEvent({ type: "outage", level: 40 }), "BLACKOUT");
     assert.equal(slideInterval({ interval: 0.1 }), 0.5);
     assert.equal(fadeBlackSecs({ duration: 1.5 }), 1.5);
 });
@@ -88,7 +88,7 @@ function fakes() {
     const calls = [];
     const engine = {
         setLevel(x) { calls.push(["setLevel", x]); },
-        setPower(b, fast) { calls.push(["setPower", b, !!fast]); },
+        setPower(b) { calls.push(["setPower", b]); },
         cutPower() { calls.push(["cutPower"]); },
         setChaos() {}, setBarHold() {},
     };
@@ -109,7 +109,7 @@ function fakes() {
     const outage = {
         active: false, opts: null,
         start(o) { calls.push(["outage.start"]); this.active = true; this.opts = o; o.onCut(); },
-        finish() { calls.push(["outage.finish"]); if (this.active) { this.active = false; this.opts.onRecover(); } },
+        finish() { calls.push(["outage.finish"]); this.active = false; },
         abort() { calls.push(["outage.abort"]); this.active = false; },
     };
     const seq = new Sequencer({ engine, audio: media, video: media, image, black, outage,
@@ -175,29 +175,30 @@ test("sequencer: fade_black uses the event duration; cleared by a display event;
     assert.deepEqual(only(f.calls, "black."), [["black.set", false]]);
 });
 
-test("sequencer: outage cuts power, restores it via the effect (fast), not at once", async () => {
-    const f = await setup([{ id: "d", type: "disconnect" }, { id: "o", type: "outage", level: 75 },
+test("sequencer: outage cuts power and never turns it back on", async () => {
+    const f = await setup([{ id: "d", type: "disconnect" }, { id: "o", type: "outage" },
                            { id: "a", type: "audio_play", file: "z.mp3", with_prev: true }]);
     f.seq.next();
     f.calls.length = 0;
     f.seq.next();                                     // outage + linked audio
     assert.ok(f.outage.active, "audio in the same group must not end the effect");
-    assert.deepEqual(f.calls.filter((c) => c[0] === "setPower"), []);
     assert.ok(f.calls.some((c) => c[0] === "cutPower"));
     assert.ok(f.calls.some((c) => c[0] === "video.stop"));
-    assert.deepEqual(f.calls.filter((c) => c[0] === "setLevel"), [["setLevel", 0.75]]);
+    assert.ok(!f.calls.some((c) => c[0] === "setPower" && c[1] === true));
+    assert.ok(!f.calls.some((c) => c[0] === "setLevel"));
+    assert.equal(f.seq.state.power, false);
     f.outage.finish();
-    assert.deepEqual(f.calls.filter((c) => c[0] === "setPower"), [["setPower", true, true]]);
+    assert.ok(!f.calls.some((c) => c[0] === "setPower" && c[1] === true));
 });
 
-test("sequencer: a display cue during the blackout finishes it (power back); undo aborts", async () => {
+test("sequencer: a display cue during the blackout finishes it; undo aborts", async () => {
     const f = await setup([{ id: "o", type: "outage" }, { id: "l", type: "level", value: 20 }]);
     f.seq.next();
     f.calls.length = 0;
     f.seq.next();
     assert.equal(f.outage.active, false);
     assert.ok(f.calls.some((c) => c[0] === "outage.finish"));
-    assert.ok(f.calls.some((c) => c[0] === "setPower" && c[1] === true));
+    assert.ok(!f.calls.some((c) => c[0] === "setPower" && c[1] === true));
     f.seq.prev();                                     // back to "after outage": no effect restart
     f.calls.length = 0;
     f.seq.prev();
@@ -206,25 +207,17 @@ test("sequencer: a display cue during the blackout finishes it (power back); und
     f.calls.length = 0;
     f.seq.prev();                                     // undo while running: abort, state applied
     assert.ok(f.calls.some((c) => c[0] === "outage.abort"));
-    assert.ok(f.calls.some((c) => c[0] === "setPower" && c[1] === true));
+    assert.ok(f.calls.some((c) => c[0] === "setPower" && c[1] === true));   // back to the start state (on)
 });
 
 // ---------------------------------------------------------------- engine
-test("engine: cutPower is instant; fast power-on reaches full power in ~1.5 s", () => {
+test("engine: cutPower is instant and never shows CONNECTED", () => {
     const e = new KPIEngine();
     for (let i = 0; i < 60; i++) e.step(1 / 60);
     e.cutPower();
     assert.equal(e.power, 0);
     assert.equal(e.targetPower, 0);
-    e.setPower(true, true);
-    assert.equal(e.isConnecting(), true);
-    let t = 0;
-    while (e.power < 1 && t < 5) { e.step(1 / 60); t += 1 / 60; }
-    assert.equal(e.power, 1);
-    assert.ok(t < 2.0, "fast power on took " + t.toFixed(2) + " s");
-    // a normal power on stays slow
-    e.cutPower();
-    e.setPower(true);
     for (let i = 0; i < 120; i++) e.step(1 / 60);
-    assert.ok(e.power < 0.5, "normal ramp unchanged: " + e.power);
+    assert.equal(e.power, 0);
+    assert.equal(e.isConnecting(), false);
 });

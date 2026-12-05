@@ -71,7 +71,6 @@ function defaultEvent(type) {
     if (type === "bar_release") ev.bar = 0;
     if (type === "slideshow") { ev.files = filesOf("image").slice(0, 3); ev.interval = SLIDE_INTERVAL.def; }
     if (type === "fade_black") ev.duration = FADE_BLACK_SECS.def;
-    if (type === "outage") ev.level = 30;
     if (kind) ev.file = filesOf(kind)[0] || "";
     return ev;
 }
@@ -113,7 +112,6 @@ function describe(ev) {
             return m.label + " " + n + (n === 1 ? " immagine" : " immagini") + " ogni " + ev.interval + " s";
         }
         case "fade_black": return m.label + " (" + (ev.duration === undefined ? FADE_BLACK_SECS.def : ev.duration) + " s)";
-        case "outage": return m.label + (ev.level !== undefined ? " → " + ev.level : "");
         default: return m.label;
     }
 }
@@ -312,13 +310,10 @@ function renderForm() {
             "arriva un evento di visualizzazione (livello, power, immagine, slideshow, video ▶, ...). L'audio continua.")));
     }
     if (ev.type === "outage") {
-        form.appendChild(field("LIVELLO ALLA RIPRESA (1..100)", sliderPair(
-            () => (ev.level === undefined ? 30 : ev.level), (v) => edit((e) => { e.level = v; }),
-            1, 100, 1, "f-outage-level", "f-outage-level-range", (x) => Number(x))));
         form.appendChild(field("EFFETTO", el("div", "",
-            "Guasto elettrico di 5 secondi (da usare dopo DISCONNECTED): POWER OUTAGE, sfarfallio, scariche, " +
-            "spegnimento a tubo catodico, poi entra il gruppo di continuità (UPS ONLINE) e i grafici ripartono " +
-            "in fretta al livello indicato. Toglie video e immagini; l'audio continua.")));
+            "Guasto elettrico di 10 secondi (da usare dopo DISCONNECTED): POWER OUTAGE, sfarfallio, scariche, " +
+            "spegnimento a tubo catodico, poi entra il gruppo di continuità (UPS ONLINE) e lo schermo si " +
+            "riaccende sui grafici ancora in DISCONNECTED (mai CONNECTED). Toglie video e immagini; l'audio continua.")));
     }
     if (kind) form.appendChild(field("FILE (" + kind + ")", fileSelect(ev, kind)));
     if (ev.type === "audio_play") {

@@ -75,7 +75,7 @@ def validate_event(ev):
             errs.append("value deve essere un intero 1..100")
     if t in ("power", "chaos", "amazonia", "bagai") and not isinstance(ev.get("on"), bool):
         errs.append("on deve essere true/false")
-    if t in ("power", "outage") and "level" in ev:
+    if t == "power" and "level" in ev:
         lv = ev["level"]
         if not _is_int(lv) or not (1 <= lv <= 100):
             errs.append("level deve essere un intero 1..100")
