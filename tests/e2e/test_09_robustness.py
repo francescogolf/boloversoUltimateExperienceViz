@@ -169,8 +169,8 @@ class TestErrorCapture(E2EBase):
         self.assertEqual(s["type"], "status")
         self.assertEqual((s["cursor"], s["total"], s["title"]), (1, 2, "Test"))
         self.assertEqual(s["state"], {"level": 80, "power": True, "chaos": False, "amazonia": False, "bagai": False, "image": None,
-                                      "slideshow": None, "black": False})
-        self.assertEqual(s["screen"], {"image": None, "slide": 0, "black": False, "outage": ""})
+                                      "slideshow": None, "black": False, "intermission": None})
+        self.assertEqual(s["screen"], {"image": None, "slide": 0, "black": False, "outage": "", "intermission": None})
         self.assertEqual(set(s["engine"]), {"level", "power", "chaos", "amazon", "bagai", "peak", "barHold"})
         self.assertEqual(s["audio"], [])
         self.assertIsNone(s["video"])
