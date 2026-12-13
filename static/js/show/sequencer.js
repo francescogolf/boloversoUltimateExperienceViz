@@ -18,6 +18,7 @@ export class Sequencer {
         this.image = opts.image;
         this.black = opts.black || null;     // BlackLayer (fade to black)
         this.outage = opts.outage || null;   // OutageFX (blackout effect)
+        this.intermission = opts.intermission || null;   // IntermissionLayer (INTERVALLO)
         this.onError = opts.onError || function () {};
         this.onChange = opts.onChange || function () {};
         this.events = [];
@@ -102,6 +103,7 @@ export class Sequencer {
         } catch (err) { this._err("engine: " + (err && err.message || err), ev && ev.id); }
         this._alignImage(newS, ev && ev.id);
         this._alignBlack(newS.black, newS.black && !prevS.black ? fadeBlackSecs(ev) * 1000 : null);
+        this._alignIntermission(newS, t === "intermission", null);
         this._media(ev);
     }
 
@@ -172,6 +174,23 @@ export class Sequencer {
         } catch (err) { this._err("engine: " + (err && err.message || err), null); }
         this._alignImage(s);
         this._alignBlack(s.black, 0);
+        this._alignIntermission(s, false, 0);
+    }
+
+    // INTERVALLO screen <- state. fresh: the cue was just executed (always
+    // restarts); otherwise the one already running for the same cue continues
+    // (undo of a later cue). ms: fade time when it goes away (null = default).
+    _alignIntermission(s, fresh, ms) {
+        var iv = this.intermission;
+        if (!iv) return;
+        try {
+            var it = s.intermission;
+            if (it) {
+                if (fresh || !iv.isRunning(it.id)) iv.start(mediaUrl(it.file), it.file, it.minutes, it.id);
+            } else if (iv.active) {
+                iv.stop(ms);
+            }
+        } catch (err) { this._err("intervallo: " + (err && err.message || err), null); }
     }
 
     // Image layer <- state: single image, slideshow or nothing.
@@ -239,6 +258,7 @@ export class Sequencer {
                     this._videoCue = null;
                     this._startOutage();
                     break;
+                case "intermission":
                 case "disconnect":
                 case "video_stop":
                     this.video.stop();
@@ -278,7 +298,7 @@ export class Sequencer {
     _preloadNext() {
         var ev = this.events[this.cursor];
         if (!ev || !this.image || typeof this.image.preload !== "function") return;
-        var f = ev.type === "image_show" ? ev.file :
+        var f = ev.type === "image_show" || ev.type === "intermission" ? ev.file :
                 ev.type === "slideshow" && Array.isArray(ev.files) ? ev.files[0] : null;
         if (typeof f === "string" && f) {
             try { this.image.preload(mediaUrl(f)); } catch (e) { /* ignore */ }

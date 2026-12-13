@@ -14,11 +14,13 @@ EVENT_KINDS = {
     "video_play": "video", "video_stop": None,
     "image_show": "image", "image_hide": None,
     "slideshow": None, "slideshow_stop": None, "fade_black": None, "outage": None,
+    "intermission": "image",
     "bar": None, "bar_release": None,
 }
 BAR_COUNT = 7
 SLIDE_INTERVAL = (0.5, 3600)
 FADE_BLACK_SECS = (0, 60)
+INTERMISSION_MIN = (0.1, 180)
 
 
 def kind_of(file):
@@ -115,6 +117,8 @@ def validate_event(ev):
             errs.append("interval deve essere un numero di secondi 0.5..3600")
     if t == "fade_black" and "duration" in ev and not _in_range(ev["duration"], *FADE_BLACK_SECS):
         errs.append("duration deve essere un numero di secondi 0..60")
+    if t == "intermission" and "minutes" in ev and not _in_range(ev["minutes"], *INTERMISSION_MIN):
+        errs.append("minutes deve essere un numero di minuti 0.1..180")
     if t == "bar":
         b, v = ev.get("bar"), ev.get("value")
         if not _is_int(b) or not (1 <= b <= BAR_COUNT):

@@ -291,6 +291,29 @@ class TestPutInvalid(ApiTestCase):
             with self.subTest(level=v):
                 self.assert_event_error(ev(id="p", type="power", on=True, level=v))
 
+    def test_intermission(self):
+        self.put_media("a.png")
+        r = self.put(self.show(ev(id="i", type="intermission", file="a.png", minutes=12.5),
+                               ev(id="j", type="intermission", file="manca.png")))
+        self.assertEqual(r.status_code, 200)
+        w = r.get_json()["warnings"]
+        self.assertEqual(len(w), 1)
+        self.assertIn("manca.png", w[0])
+        self.assertEqual(self.put(self.original).status_code, 200)     # back to the baseline
+        bad = [
+            (ev(id="i", type="intermission"), "file mancante"),
+            (ev(id="i", type="intermission", file="a.mp3"), "file: estensione non valida per image"),
+            (ev(id="i", type="intermission", file="a.png", minutes=0), "minutes deve essere un numero di minuti 0.1..180"),
+            (ev(id="i", type="intermission", file="a.png", minutes=181), "minutes deve essere un numero di minuti 0.1..180"),
+            (ev(id="i", type="intermission", file="a.png", minutes="10"), "minutes deve essere un numero di minuti 0.1..180"),
+            (ev(id="i", type="intermission", file="a.png", minutes=True), "minutes deve essere un numero di minuti 0.1..180"),
+        ]
+        for e, msg in bad:
+            with self.subTest(ev=e):
+                r = self.put(self.show(e))
+                self.assertEqual(r.status_code, 400)
+                self.assertEqual(r.get_json()["errors"][0]["errors"], [msg])
+
     def test_slideshow_fade_black_outage(self):
         self.put_media("a.png")
         r = self.put(self.show(ev(id="s", type="slideshow", files=["a.png", "manca.jpg"], interval=2.5),

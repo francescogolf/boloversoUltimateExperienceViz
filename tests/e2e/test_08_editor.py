@@ -13,7 +13,7 @@ def tid(name):
 
 ALL_TYPES = ["level", "power", "chaos", "audio_play", "audio_stop", "video_play", "video_stop",
              "image_show", "image_hide", "bar", "bar_release", "amazonia", "bagai", "disconnect",
-             "slideshow", "slideshow_stop", "fade_black", "outage"]
+             "slideshow", "slideshow_stop", "fade_black", "outage", "intermission"]
 
 
 class TestEditor(E2EBase):

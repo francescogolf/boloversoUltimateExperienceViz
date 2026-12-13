@@ -48,6 +48,7 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | `slideshow` | `files` lista di immagini (≥ 1, in ordine), `interval` secondi 0.5..3600 (default 5) (v0.99i) | slideshow a schermo intero, stessa interfaccia di `image_show`; cicla finché `slideshow_stop` o un altro evento di visualizzazione (§20.1) |
 | `slideshow_stop` | — (v0.99i) | chiude slideshow/immagine e torna ai grafici |
 | `fade_black` | `duration` secondi 0..60 (default 3) (v0.99i) | sfuma a nero completo sopra tutto; resta nero fino al prossimo evento di visualizzazione (§20.2) |
+| `intermission` | `file` immagine (in alto), `minutes` minuti 0.1..180 (default 10) (v0.99j) | INTERVALLO: 3 s di nero, poi immagine + scritta INTERVALLO + countdown; avvisi al 30% e al 10%; a zero sfuma a nero e resta nero (§21) |
 | `outage` | — (v0.99i) | BLACKOUT: guasto elettrico di 10 s da DISCONNECTED; l'"UPS" riaccende lo schermo ma resta DISCONNECTED, mai CONNECTED (§20.3) |
 
 Comuni: `id` (stringa unica, obbligatoria), `label` e `notes` opzionali (solo per regia/editor). Validazione: `validateShow()` in state.js (client) e la sua copia Python nel server (stesse regole, stessi messaggi in italiano). Un file media inesistente NON è un errore di validazione: è un **warning** al salvataggio e un errore runtime in regia.
@@ -90,6 +91,7 @@ Tutti sotto `static/js/show/`, ES modules, nessuna dipendenza esterna.
 | `video.js` | `VideoPlayer` | finto player full-screen (vedi §6); `play(cueId, url, file, volume)`, `stop()`, `tick()`, `status()`; un solo video, smontato a stop/fine/errore |
 | `image.js` | `ImageLayer` | `show(url, file, cueId)`, `slideshow(urls, files, intervalMs, cueId, key)`, `preload(url)`, `hide()`; fade 300 ms; cache LRU di immagini decodificate (max 5, bitmap grandi); `hide()` annulla le richieste pendenti e ferma lo slideshow |
 | `black.js` | `BlackLayer` | velo nero `#black-layer` (z 1150): `fadeIn(ms)`, `clear(ms)`, `set(on)`; `covering` a nero pieno (v0.99i) |
+| `intermission.js` | `IntermissionLayer` | schermata INTERVALLO `#intermission-layer` (z 1140): `start(url, file, minutes, cueId)`, `stop(ms)`, `isRunning(cueId)`, `skip(ms)` (test); `covering` mentre è attiva (v0.99j, §21) |
 | `link.js` | `Link` | BroadcastChannel `viz-show` (vedi §5) |
 | `fps.js` | `FpsMeter` | FPS media 1 s; minimo dall'ultimo reset che include anche gli stall visibili > 500 ms |
 
@@ -97,7 +99,7 @@ Il sequencer precarica l'immagine del cue successivo (`preload`) se è un `image
 
 `engine.js` aggiunge setter espliciti SENZA reset impliciti: `setLevel(x01)`, `setPower(bool)`, `setChaos(bool)` (usati dal sequencer). I metodi esistenti `nudge/togglePower/toggleChaos` restano per i tasti manuali.
 
-Livelli z-index: dashboard < overlay chaos (999) < `#video-layer` (1000) < `#outage-layer` (1050, solo durante il BLACKOUT) < `#image-layer` (1100) < `#black-layer` (1150).
+Livelli z-index: dashboard < overlay chaos (999) < `#video-layer` (1000) < `#outage-layer` (1050, solo durante il BLACKOUT) < `#image-layer` (1100) < `#intermission-layer` (1140) < `#black-layer` (1150).
 
 **Pausa rendering**: quando video, immagine/slideshow o velo nero coprono completamente lo schermo (opacità piena), il loop NON chiama `update()` di grafici e overlay; `engine.step/tick` continuano. Esposto come `renderPaused`.
 
@@ -121,6 +123,7 @@ __viz.video      // VideoPlayer: .el (HTMLVideoElement|null), .cueId, status()
 __viz.image      // ImageLayer: .current (file|null), .visible (bool), .slideKey, .slideIndex, .slideCount
 __viz.black      // BlackLayer: .on, .covering, .opacity
 __viz.outage     // OutageFX: .active, .phase, .recovered, .frames
+__viz.intermission // IntermissionLayer: .active, .phase, .remaining (ms), .title, .timerText, .covering, skip(ms)
 __viz.fps        // FpsMeter: .fps, .min, reset()
 __viz.errors     // array errori
 __viz.status()   // oggetto status (§5)
@@ -471,3 +474,31 @@ Stato: due nuovi campi `slideshow` (`null` o `{id, files, interval}`) e `black` 
 
 ### 20.4 Test
 `tests/unit/screen_events.test.mjs`, `tests/test_api.py::test_slideshow_fade_black_outage`, `tests/e2e/test_23_screen_events.py`.
+
+## 21. v0.99j — INTERVALLO (`intermission`)
+
+Evento con campi `file` (immagine da `media/`, obbligatoria) e `minutes` (durata del countdown, 0.1..180, default 10; nell'editor cursore 0,5..60, il campo numerico accetta fino a 180).
+
+### 21.1 Stato
+- Nuovo campo `intermission`: `null` o `{id, file, minutes}`. Il motore (livello, power, modalità, barre) non cambia: i grafici restano come sono, coperti.
+- `intermission` è un evento di visualizzazione (in `CLEARS_IMAGE`): toglie immagine, slideshow e nero; il sequencer ferma il video e chiude un BLACKOUT in corso. L'audio continua (si può mettere una musica "insieme al precedente").
+- Lo chiude il prossimo evento di visualizzazione (livello, power, immagine, slideshow, video ▶, …, anche un altro INTERVALLO, che riparte da capo). Audio, `video_stop` e `fade_black` NON lo chiudono: SFUMA A NERO va sopra (il velo nero è a z 1150).
+
+### 21.2 Schermata (`static/js/show/intermission.js`, `IntermissionLayer`)
+- All'attivazione: layer nero opaco a tutto schermo, subito (spariscono tutte le grafiche). Per **3 s** (fissi, `INTERMISSION_BLACK_MS`) solo nero.
+- Poi compare in 0,8 s: **immagine** centrata in alto, alta 1/3 dello schermo (`object-fit: contain`); la scritta **INTERVALLO** al centro, bianca; sotto il **timer** bianco `MM:SS` (secondi arrotondati per eccesso) che parte da `minutes`.
+- Font: lo stesso di CONNECTED / DISCONNECTED (bold monospace), corpo 12% dell'altezza (timer 11%), mai più largo dello schermo.
+- **30% del tempo rimasto** (fase `warn`): INTERVALLO si trasforma in **STIAMO PER RICOMINCIARE** (1,4 s: il testo si allunga e ogni lettera si assesta dopo alcuni caratteri casuali), che poi lampeggia lentamente bianco ↔ rosso (`#ff3333`, ciclo 3,2 s); il timer lampeggia anche lui, più veloce (ciclo 1,4 s).
+- **10%** (fase `final`): timer rosso fisso; la scritta continua a lampeggiare.
+- **0** (fase `end`): mostra 00:00 e tutto sfuma a nero in 2,5 s (fase `done`); resta nero finché l'operatore passa al cue successivo.
+- Fasi: `black` → `count` → `warn` → `final` → `end` → `done`. Il timer usa `performance.now()` (aggiornamento ogni 100 ms), non dipende dal rendering. Mentre è attivo `covering` = true e il rendering dei grafici va in pausa.
+- Chiusura da un evento di visualizzazione: la schermata sfuma via in 0,6 s. Indietro/goto: sparisce subito.
+- Indietro su un cue successivo che lo aveva chiuso: riparte da capo; indietro su un cue (es. audio, sfuma a nero) che non lo aveva chiuso: il countdown continua senza ripartire. Rieseguire il cue INTERVALLO con → lo fa sempre ripartire da capo.
+- Il sequencer precarica l'immagine del cue INTERVALLO successivo.
+
+### 21.3 Regia ed editor
+- Regia: riga "Schermo: INTERVALLO mm:ss (fase)" nel pannello media; lo status del palco ha `screen.intermission = {phase, remaining}` (secondi) e `state.intermission = {file, minutes}`.
+- Editor: tipo "INTERVALLO (intermission)", campi IMMAGINE (in alto) e DURATA DEL COUNTDOWN (minuti) (`f-minutes`, `f-minutes-range`).
+
+### 21.4 Test
+`tests/unit/intermission.test.mjs`, `tests/test_api.py::test_intermission`, `tests/e2e/test_24_intermission.py` (sequenza completa con `skip()`, video fermato, sfuma a nero sopra, undo, regia, editor).

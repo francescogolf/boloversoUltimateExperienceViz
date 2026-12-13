@@ -1,11 +1,20 @@
 """I. IMAGE layer."""
+import os
+import struct
 import unittest
 
-from .helpers import (E2EBase, level, power, chaos, audio_play, audio_stop, video_play, video_stop,
+from .helpers import (get_media_dir, E2EBase, level, power, chaos, audio_play, audio_stop, video_play, video_stop,
                       image_show, image_hide)
 
 PNG = "esempio-png.png"
 ALT = "altra.png"
+
+
+def png_size(name):
+    """(width, height) from the PNG header: the test file may be any PNG of media/."""
+    with open(os.path.join(get_media_dir(), name), "rb") as f:
+        head = f.read(24)
+    return struct.unpack(">II", head[16:24])
 
 
 class TestImage(E2EBase):
@@ -27,7 +36,7 @@ class TestImage(E2EBase):
                     op: getComputedStyle(root).opacity, bg: getComputedStyle(root).backgroundColor,
                     fit: getComputedStyle(i).objectFit, n: L.querySelectorAll('img').length};
         }""")
-        self.assertEqual((info["nw"], info["nh"]), (1536, 1024))
+        self.assertEqual((info["nw"], info["nh"]), png_size(PNG))
         self.assertEqual((info["w"], info["h"]), (1280, 720))
         self.assertEqual(info["z"], "1100")
         self.assertEqual(info["vis"], "visible")

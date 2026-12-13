@@ -151,10 +151,17 @@ def outage(id=None, **kw):
     return dict(id=id or _id("ou"), type="outage", **kw)
 
 
+def intermission(file="esempio-png.png", minutes=None, id=None, **kw):
+    ev = dict(id=id or _id("iv"), type="intermission", file=file, **kw)
+    if minutes is not None:
+        ev["minutes"] = minutes
+    return ev
+
+
 DEFAULT_STATE = {"level": 50, "power": True, "chaos": False, "amazonia": False, "bagai": False, "image": None,
-                 "slideshow": None, "black": False, "bars": [None] * 7}
+                 "slideshow": None, "black": False, "intermission": None, "bars": [None] * 7}
 _CLEARS_IMAGE = ("level", "power", "chaos", "amazonia", "bagai", "disconnect", "video_play", "image_hide",
-                 "bar", "bar_release", "slideshow_stop", "outage")
+                 "bar", "bar_release", "slideshow_stop", "outage", "intermission")
 _CLEARS_SLIDES = _CLEARS_IMAGE + ("image_show", "slideshow")
 
 
@@ -169,6 +176,7 @@ def ref_state(events, cursor):
         if t in _CLEARS_SLIDES:
             s["slideshow"] = None
             s["black"] = False
+            s["intermission"] = None
         if t == "level":
             s["level"] = ev["value"]
         elif t == "power":
@@ -201,6 +209,9 @@ def ref_state(events, cursor):
                               "interval": min(3600, max(0.5, ev.get("interval", 5)))}
         elif t == "fade_black":
             s["black"] = True
+        elif t == "intermission":
+            s["intermission"] = {"id": ev["id"], "file": ev["file"],
+                                 "minutes": min(180, max(0.1, ev.get("minutes", 10)))}
         elif t == "image_show":
             s["image"] = ev["file"]
         elif t == "bar":

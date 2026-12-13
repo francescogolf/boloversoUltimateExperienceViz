@@ -15,7 +15,8 @@
 // the form is rebuilt only when the selection or the list structure changes, so typing
 // never loses focus.
 
-import { EVENT_TYPES, validateShow, newEventId, SLIDE_INTERVAL, FADE_BLACK_SECS } from "/static/js/show/state.js";
+import { EVENT_TYPES, validateShow, newEventId, SLIDE_INTERVAL, FADE_BLACK_SECS,
+         INTERMISSION_MIN } from "/static/js/show/state.js";
 
 const $ = (id) => document.getElementById(id);
 const ch = new BroadcastChannel("viz-show");
@@ -71,6 +72,7 @@ function defaultEvent(type) {
     if (type === "bar_release") ev.bar = 0;
     if (type === "slideshow") { ev.files = filesOf("image").slice(0, 3); ev.interval = SLIDE_INTERVAL.def; }
     if (type === "fade_black") ev.duration = FADE_BLACK_SECS.def;
+    if (type === "intermission") ev.minutes = INTERMISSION_MIN.def;
     if (kind) ev.file = filesOf(kind)[0] || "";
     return ev;
 }
@@ -112,6 +114,8 @@ function describe(ev) {
             return m.label + " " + n + (n === 1 ? " immagine" : " immagini") + " ogni " + ev.interval + " s";
         }
         case "fade_black": return m.label + " (" + (ev.duration === undefined ? FADE_BLACK_SECS.def : ev.duration) + " s)";
+        case "intermission": return m.label + " " + (ev.minutes === undefined ? INTERMISSION_MIN.def : ev.minutes) +
+            " min — " + (ev.file || "(nessuna immagine)");
         default: return m.label;
     }
 }
@@ -315,7 +319,18 @@ function renderForm() {
             "spegnimento a tubo catodico, poi entra il gruppo di continuità (UPS ONLINE) e lo schermo si " +
             "riaccende sui grafici ancora in DISCONNECTED (mai CONNECTED). Toglie video e immagini; l'audio continua.")));
     }
-    if (kind) form.appendChild(field("FILE (" + kind + ")", fileSelect(ev, kind)));
+    if (kind) form.appendChild(field(ev.type === "intermission" ? "IMMAGINE (in alto)" : "FILE (" + kind + ")",
+        fileSelect(ev, kind)));
+    if (ev.type === "intermission") {
+        form.appendChild(field("DURATA DEL COUNTDOWN (minuti)", sliderPair(
+            () => (ev.minutes === undefined ? INTERMISSION_MIN.def : ev.minutes), (v) => edit((e) => { e.minutes = v; }),
+            0.5, 60, 0.5, "f-minutes", "f-minutes-range", (x) => Number(x))));
+        form.appendChild(field("EFFETTO", el("div", "",
+            "Spariscono tutte le grafiche (anche video e immagini): 3 secondi di nero, poi l'immagine in alto, " +
+            "la scritta INTERVALLO e il countdown. Al 30% del tempo INTERVALLO diventa STIAMO PER RICOMINCIARE " +
+            "(lampeggia bianco/rosso, anche il timer); al 10% il timer resta rosso. A zero sfuma a nero e resta " +
+            "nero fino al cue successivo. L'audio continua.")));
+    }
     if (ev.type === "audio_play") {
         const mode = el("select"); tid(mode, "f-mode");
         mode.appendChild(new Option("Sovrapponi (overlay)", "overlay"));

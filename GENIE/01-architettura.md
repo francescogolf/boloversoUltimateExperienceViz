@@ -98,6 +98,7 @@ app.js
 ├── show/video.js             VideoPlayer
 ├── show/image.js             ImageLayer (immagine + slideshow)
 ├── show/black.js             BlackLayer (sfuma a nero)
+├── show/intermission.js      IntermissionLayer (INTERVALLO: countdown)
 ├── show/link.js              Link (BroadcastChannel)
 └── show/fps.js               FpsMeter
 

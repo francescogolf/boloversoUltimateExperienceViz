@@ -30,6 +30,7 @@ export const EVENT_TYPES = {
     slideshow_stop: { label: "FINE SLIDESHOW", kind: null },
     fade_black: { label: "SFUMA A NERO",     kind: null },
     outage:     { label: "BLACKOUT",         kind: null },
+    intermission: { label: "INTERVALLO",     kind: "image" },  // `minutes`: countdown length
     bar:        { label: "BARRA",            kind: null },
     bar_release:{ label: "RILASCIA BARRA",   kind: null },
 };
@@ -47,6 +48,7 @@ export const DEFAULT_STATE = Object.freeze({
     image: null,     // file name of the image currently covering the stage
     slideshow: null, // {id, files, interval} of the running slideshow (excludes image)
     black: false,    // stage faded to black (layer above everything)
+    intermission: null, // {id, file, minutes} of the running INTERVALLO screen
     // per-bar hold level (0..100) or null = bar free. Index 0 = bar 1.
     bars: Object.freeze([null, null, null, null, null, null, null]),
 });
@@ -57,16 +59,19 @@ export const RESET_LEVEL = 30;
 
 // Events that remove a visible image (audio events and video_stop do not).
 const CLEARS_IMAGE = new Set(["level", "power", "chaos", "amazonia", "bagai", "disconnect",
-    "video_play", "image_hide", "bar", "bar_release", "slideshow_stop", "outage"]);
+    "video_play", "image_hide", "bar", "bar_release", "slideshow_stop", "outage", "intermission"]);
 // Events that stop a running slideshow: the image ones plus a new image / slideshow.
 const CLEARS_SLIDESHOW = new Set([...CLEARS_IMAGE, "image_show", "slideshow"]);
 // "Display" events that end a fade to black (and, mid-effect, a blackout).
 // fade_black itself keeps image/slideshow/video underneath (they fade out with it).
+// They also end an INTERVALLO screen (fade_black does not: it fades over it).
 export const VISUAL_EVENTS = new Set([...CLEARS_SLIDESHOW]);
 
 // Slideshow interval [s] and fade-to-black duration [s] limits.
 export const SLIDE_INTERVAL = Object.freeze({ min: 0.5, max: 3600, def: 5 });
 export const FADE_BLACK_SECS = Object.freeze({ min: 0, max: 60, def: 3 });
+// INTERVALLO countdown length [min].
+export const INTERMISSION_MIN = Object.freeze({ min: 0.1, max: 180, def: 10 });
 
 export function kindOf(file) {
     if (typeof file !== "string") return null;
@@ -83,7 +88,7 @@ export function applyEvent(state, ev) {
     if (!ev || typeof ev !== "object") return s;
     if (CLEARS_IMAGE.has(ev.type)) s.image = null;
     if (CLEARS_SLIDESHOW.has(ev.type)) s.slideshow = null;
-    if (VISUAL_EVENTS.has(ev.type)) s.black = false;
+    if (VISUAL_EVENTS.has(ev.type)) { s.black = false; s.intermission = null; }
     switch (ev.type) {
         case "level":
             if (Number.isFinite(ev.value)) s.level = clampLevel(ev.value);
@@ -140,6 +145,12 @@ export function applyEvent(state, ev) {
             break;
         case "fade_black":
             s.black = true;
+            break;
+        case "intermission":
+            // INTERVALLO: everything disappears (image/slideshow/black/video), 3 s of
+            // black, then image + INTERVALLO + countdown. Engine state is untouched.
+            if (typeof ev.file === "string" && ev.file)
+                s.intermission = { id: ev.id, file: ev.file, minutes: intermissionMinutes(ev) };
             break;
         case "bar":
             if (isBarIndex(ev.bar) && Number.isFinite(ev.value)) {
@@ -201,6 +212,13 @@ export function fadeBlackSecs(ev) {
     return Math.max(FADE_BLACK_SECS.min, Math.min(FADE_BLACK_SECS.max, v));
 }
 
+// INTERVALLO countdown length [min] (default 10, clamped to INTERMISSION_MIN).
+export function intermissionMinutes(ev) {
+    const v = ev && Number(ev.minutes);
+    if (!Number.isFinite(v)) return INTERMISSION_MIN.def;
+    return Math.max(INTERMISSION_MIN.min, Math.min(INTERMISSION_MIN.max, v));
+}
+
 function isBarIndex(b) {
     return Number.isInteger(b) && b >= 1 && b <= BAR_COUNT;
 }
@@ -239,6 +257,7 @@ export function describeEvent(ev) {
             return t + " " + n + (n === 1 ? " immagine" : " immagini") + " ogni " + slideInterval(ev) + " s";
         }
         case "fade_black": return t + " (" + fadeBlackSecs(ev) + " s)";
+        case "intermission": return t + " " + intermissionMinutes(ev) + " min — " + ev.file;
         default: return t;
     }
 }
@@ -294,6 +313,9 @@ export function validateEvent(ev) {
     if (ev.type === "fade_black" && ev.duration !== undefined && (typeof ev.duration !== "number" ||
         !(ev.duration >= FADE_BLACK_SECS.min && ev.duration <= FADE_BLACK_SECS.max)))
         errs.push("duration deve essere un numero di secondi 0..60");
+    if (ev.type === "intermission" && ev.minutes !== undefined && (typeof ev.minutes !== "number" ||
+        !(ev.minutes >= INTERMISSION_MIN.min && ev.minutes <= INTERMISSION_MIN.max)))
+        errs.push("minutes deve essere un numero di minuti 0.1..180");
     if (ev.type === "bar") {
         if (!isBarIndex(ev.bar)) errs.push("bar deve essere un intero 1..7");
         if (!Number.isInteger(ev.value) || ev.value < 0 || ev.value > 100)

@@ -254,6 +254,13 @@ function renderMedia(s) {
     let txt = "";
     if (sc.outage) txt = "BLACKOUT in corso (" + sc.outage + ")";
     else if (sc.black) txt = "NERO";
+    if (sc.intermission) {
+        const iv = sc.intermission, r = Math.max(0, iv.remaining | 0);
+        const clock = String(Math.floor(r / 60)).padStart(2, "0") + ":" + String(r % 60).padStart(2, "0");
+        const ph = { black: "nero iniziale", count: "", warn: "STIAMO PER RICOMINCIARE", final: "ultimi secondi",
+                     end: "sfuma a nero", done: "finito, nero" }[iv.phase] || iv.phase;
+        txt += (txt ? " · " : "") + "INTERVALLO " + clock + (ph ? " (" + ph + ")" : "");
+    }
     if (st.slideshow) txt += (txt ? " · " : "") + "SLIDESHOW " + (sc.slide || "-") + "/" + st.slideshow.files +
         " ogni " + st.slideshow.interval + " s" + (sc.image ? " — " + sc.image : "");
     else if (st.image) txt += (txt ? " · " : "") + "IMMAGINE " + st.image;

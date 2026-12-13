@@ -15,6 +15,7 @@ import { AudioManager } from "./show/audio.js";
 import { VideoPlayer }  from "./show/video.js";
 import { ImageLayer }   from "./show/image.js";
 import { BlackLayer }   from "./show/black.js";
+import { IntermissionLayer } from "./show/intermission.js";
 import { Link }         from "./show/link.js";
 import { FpsMeter }     from "./show/fps.js";
 
@@ -76,8 +77,10 @@ var image = new ImageLayer({
 });
 var black = new BlackLayer({ container: document.getElementById("black-layer") });
 var outage = new OutageFX({ dashboard: dashEl, trend: charts[0] });
+var intermission = new IntermissionLayer({ container: document.getElementById("intermission-layer") });
 var seq = new Sequencer({
     engine: engine, audio: audio, video: video, image: image, black: black, outage: outage,
+    intermission: intermission,
     onError: addError,
     onChange: function() { requestStatus(); },
 });
@@ -134,9 +137,13 @@ function buildStatus() {
                  amazonia: seq.state.amazonia, bagai: seq.state.bagai, image: seq.state.image,
                  slideshow: seq.state.slideshow ? { files: seq.state.slideshow.files.length,
                                                     interval: seq.state.slideshow.interval } : null,
-                 black: seq.state.black },
+                 black: seq.state.black,
+                 intermission: seq.state.intermission ? { file: seq.state.intermission.file,
+                                                          minutes: seq.state.intermission.minutes } : null },
         screen: { image: image.current, slide: image.slideKey ? image.slideIndex + 1 : 0,
-                  black: black.on, outage: outage.active ? outage.phase : "" },
+                  black: black.on, outage: outage.active ? outage.phase : "",
+                  intermission: intermission.active ? { phase: intermission.phase,
+                                                        remaining: Math.ceil(intermission.remaining / 1000) } : null },
         engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos),
                   amazon: r2(engine.amazon), bagai: r2(engine.bagai), peak: r2(engine.peak),
                   barHold: engine.barHold ? engine.barHold.slice() : null },
@@ -170,7 +177,8 @@ setInterval(function() { checkAudio(); sendStatusNow(); }, STATUS_EVERY_MS);
 var readyPromise = seq.load().then(function() { fps.reset(); requestStatus(); });
 window.__viz = {
     engine: engine, charts: charts, hearts: hearts, bagai: bagai, aurora: aurora, towers: towers, vitals: { hr: hrTile, bp: bpTile },
-    seq: seq, audio: audio, video: video, image: image, black: black, outage: outage, fps: fps,
+    seq: seq, audio: audio, video: video, image: image, black: black, outage: outage,
+    intermission: intermission, fps: fps,
     errors: errors,
     status: buildStatus,
     ready: readyPromise,
@@ -290,7 +298,7 @@ function frame(ts) {
         video.tick();
         outage.update(ts);
 
-        var paused = video.covering || image.covering || black.covering;
+        var paused = video.covering || image.covering || black.covering || intermission.covering;
         var resumed = false;
         if (paused !== renderPaused) {
             renderPaused = paused;
