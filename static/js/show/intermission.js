@@ -1,9 +1,9 @@
 // IntermissionLayer: the INTERVALLO screen (GENIE/05-show.md §21).
 // start(): at once everything disappears (opaque black layer above dashboard,
 // video and image; the fade-to-black veil stays above it), 3 s of black, then:
-//   image (top centre, 1/3 of the height) · INTERVALLO · MM:SS countdown.
+//   white page, image (top centre, 1/3 of the height) · INTERVALLO · MM:SS countdown, black text.
 // At 30% of the time left INTERVALLO turns into STIAMO PER RICOMINCIARE
-// (letter scramble), which slowly blinks white <-> red; the timer blinks too,
+// (letter scramble), which slowly blinks black <-> red; the timer blinks too,
 // with another period. At 10% the timer is fixed red. At 0 everything fades
 // to black and stays black until the next display cue (stop()).
 //
@@ -21,6 +21,8 @@ const TICK_MS   = 100;
 
 const TITLE_1 = "INTERVALLO";
 const TITLE_2 = "STIAMO PER RICOMINCIARE";
+const INK = "#000";           // text on the white page
+const PAD_TOP = 100;          // px: the whole block is moved down by this much
 const RED = "#ff3333";        // same red as DISCONNECTED
 const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&@$";
 
@@ -223,25 +225,25 @@ export class IntermissionLayer {
             var st = document.createElement("style");
             st.id = "iv-style";
             st.textContent =
-                "#intermission-layer .iv-text{color:#fff}" +
-                "@keyframes ivBlinkT{0%,15%{color:#fff}85%,100%{color:" + RED + "}}" +
-                "@keyframes ivBlinkC{0%,20%{color:#fff}80%,100%{color:" + RED + "}}" +
+                "#intermission-layer .iv-text{color:" + INK + "}" +
+                "@keyframes ivBlinkT{0%,15%{color:" + INK + "}85%,100%{color:" + RED + "}}" +
+                "@keyframes ivBlinkC{0%,20%{color:" + INK + "}80%,100%{color:" + RED + "}}" +
                 "#intermission-layer .iv-blink-title{animation:ivBlinkT 1.6s ease-in-out infinite alternate}" +
                 "#intermission-layer .iv-blink-timer{animation:ivBlinkC 0.7s ease-in-out infinite alternate}" +
                 "#intermission-layer .iv-red{color:" + RED + "}";
             document.head.appendChild(st);
         }
         var c = document.createElement("div");
-        c.style.cssText = "position:absolute;inset:0;opacity:0";
+        c.style.cssText = "position:absolute;inset:0;background:#fff;opacity:0";
         var img = document.createElement("img");
         img.alt = "";
-        img.style.cssText = "position:absolute;top:0;left:50%;transform:translateX(-50%);" +
+        img.style.cssText = "position:absolute;top:" + PAD_TOP + "px;left:50%;transform:translateX(-50%);" +
             "height:33.333vh;max-width:96vw;object-fit:contain;display:none";
         var title = document.createElement("div");
-        title.style.cssText = "position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);" +
+        title.style.cssText = "position:absolute;left:0;right:0;top:calc(50% + " + PAD_TOP + "px);transform:translateY(-50%);" +
             "text-align:center;white-space:nowrap;line-height:1;letter-spacing:0";
         var clock = document.createElement("div");
-        clock.style.cssText = "position:absolute;left:0;right:0;top:66%;text-align:center;" +
+        clock.style.cssText = "position:absolute;left:0;right:0;top:calc(66% + " + PAD_TOP + "px);text-align:center;" +
             "white-space:nowrap;line-height:1;font-variant-numeric:tabular-nums";
         title.setAttribute("data-testid", "iv-title");
         clock.setAttribute("data-testid", "iv-timer");
