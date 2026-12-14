@@ -420,6 +420,33 @@ class TestEditor(E2EBase):
         self.assertAlmostEqual(self.engine(stage)["tl"], 0.9)
         self.assertIn("level", stage.evaluate("__viz.seq.events.map(e => e.type)"))
 
+    def test_volume_slider_changes_running_preview(self):
+        self.write_show([audio_play(id="a1", volume=1)])
+        ed = self.open_editor()
+        ed.evaluate("""() => { const A = window.Audio; window.__made = [];
+            window.Audio = function (u) { const a = new A(u); window.__made.push(a); return a; }; }""")
+        ed.click(tid("btn-preview-audio"))
+        self.wait(ed, "__made.length === 1 && !__made[0].paused")
+        ed.fill(tid("f-volume"), "0.3")
+        self.assertAlmostEqual(ed.evaluate("__made[0].volume"), 0.3, places=2)
+        ed.fill(tid("f-volume-range"), "0.1")
+        self.assertAlmostEqual(ed.evaluate("__made[0].volume"), 0.1, places=2)
+        ed.fill(tid("f-volume"), "")                   # half-typed value: no jump
+        self.assertAlmostEqual(ed.evaluate("__made[0].volume"), 0.1, places=2)
+        self.assertEqual(ed.evaluate("__made.length"), 1)
+        self.assertFalse(ed.evaluate("__made[0].paused"))
+
+    def test_save_updates_volume_of_playing_audio(self):
+        stage = self.open_stage([audio_play(id="a1", volume=1, loop=True)])
+        self.right(stage)
+        self.wait(stage, "__viz.audio.voices.length === 1 && __viz.audio.voices[0].el.currentTime > 0.1")
+        ed = self.open_editor()
+        ed.fill(tid("f-volume"), "0.25")
+        self.assertEqual(stage.evaluate("__viz.audio.voices[0].el.volume"), 1)   # not saved yet
+        self.save_ok(ed)
+        self.wait(stage, "Math.abs(__viz.audio.voices[0].el.volume - 0.25) < 0.001", 5000)
+        self.assert_clean(stage)
+
     def test_save_does_not_touch_playing_media(self):
         stage = self.open_stage([audio_play("beep.wav", loop=True, id="a1"), level(10)])
         self.right(stage)

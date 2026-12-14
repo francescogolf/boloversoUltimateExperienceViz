@@ -34,7 +34,8 @@ export class Sequencer {
     // ---- loading -------------------------------------------------------
     async load() { return this._load(false); }
 
-    // Re-read the show; cursor clamped; full state applied; media untouched.
+    // Re-read the show; cursor clamped; full state applied; media untouched
+    // except for the volume of the audio already playing, which follows the new show.
     // On failure while reloading, the previous events are kept (live safety).
     async reload() { return this._load(true); }
 
@@ -51,6 +52,7 @@ export class Sequencer {
             this.events = data.events;
             this.title = typeof data.title === "string" ? data.title : "";
             this.showError = null;
+            if (keep) this._syncVolumes();
         } catch (err) {
             this.showError = "Impossibile caricare lo show: " + (err && err.message || err);
             if (!keep) { this.events = []; this.title = ""; }
@@ -59,6 +61,14 @@ export class Sequencer {
         this.state = computeState(this.events, this.cursor);
         this._applyFull(this.state);
         this._changed();
+    }
+
+    _syncVolumes() {
+        if (!this.audio || typeof this.audio.setCueVolume !== "function") return;
+        for (var i = 0; i < this.events.length; i++) {
+            var ev = this.events[i];
+            if (ev && ev.type === "audio_play") this.audio.setCueVolume(ev.id, ev.volume);
+        }
     }
 
     // ---- actions -------------------------------------------------------
