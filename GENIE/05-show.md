@@ -486,9 +486,9 @@ Evento con campi `file` (immagine da `media/`, obbligatoria) e `minutes` (durata
 
 ### 21.2 Schermata (`static/js/show/intermission.js`, `IntermissionLayer`)
 - All'attivazione: layer nero opaco a tutto schermo, subito (spariscono tutte le grafiche). Per **3 s** (fissi, `INTERMISSION_BLACK_MS`) solo nero.
-- Poi compare in 0,8 s: **immagine** centrata in alto, alta 1/3 dello schermo (`object-fit: contain`); la scritta **INTERVALLO** al centro, bianca; sotto il **timer** bianco `MM:SS` (secondi arrotondati per eccesso) che parte da `minutes`.
+- Poi compare in 0,8 s una pagina a **sfondo bianco**, con tutto il contenuto spostato in basso di **100 px** (`PAD_TOP`, v0.99l): **immagine** centrata in alto, alta 1/3 dello schermo (`object-fit: contain`); la scritta **INTERVALLO** poco sotto il centro, nera; sotto il **timer** nero `MM:SS` (secondi arrotondati per eccesso) che parte da `minutes`.
 - Font: lo stesso di CONNECTED / DISCONNECTED (bold monospace), corpo 12% dell'altezza (timer 11%), mai più largo dello schermo.
-- **30% del tempo rimasto** (fase `warn`): INTERVALLO si trasforma in **STIAMO PER RICOMINCIARE** (1,4 s: il testo si allunga e ogni lettera si assesta dopo alcuni caratteri casuali), che poi lampeggia lentamente bianco ↔ rosso (`#ff3333`, ciclo 3,2 s); il timer lampeggia anche lui, più veloce (ciclo 1,4 s).
+- **30% del tempo rimasto** (fase `warn`): INTERVALLO si trasforma in **STIAMO PER RICOMINCIARE** (1,4 s: il testo si allunga e ogni lettera si assesta dopo alcuni caratteri casuali), che poi lampeggia lentamente nero ↔ rosso (`#ff3333`, ciclo 3,2 s); il timer lampeggia anche lui, più veloce (ciclo 1,4 s).
 - **10%** (fase `final`): timer rosso fisso; la scritta continua a lampeggiare.
 - **0** (fase `end`): mostra 00:00 e tutto sfuma a nero in 2,5 s (fase `done`); resta nero finché l'operatore passa al cue successivo.
 - Fasi: `black` → `count` → `warn` → `final` → `end` → `done`. Il timer usa `performance.now()` (aggiornamento ogni 100 ms), non dipende dal rendering. Mentre è attivo `covering` = true e il rendering dei grafici va in pausa.

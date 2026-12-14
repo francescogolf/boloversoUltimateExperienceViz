@@ -26,17 +26,20 @@ class TestIntermission(E2EBase):
         self.wait(p, IV + ".phase === 'count'", 2500)                    # after 3 s
         self.assertEqual(p.evaluate(IV + ".title"), "INTERVALLO")
         self.assertIn(p.evaluate(IV + ".timerText"), ("01:00", "00:59"))
-        # image: top centre, 1/3 of the height
+        # image: 100 px from the top, centred, 1/3 of the height
         box = p.evaluate("(() => { const r = document.querySelector('#intermission-layer img').getBoundingClientRect();"
                          " return {top: r.top, h: r.height, cx: r.left + r.width / 2,"
                          " H: innerHeight, W: innerWidth}; })()")
-        self.assertAlmostEqual(box["top"], 0, delta=1)
+        self.assertAlmostEqual(box["top"], 100, delta=1)
         self.assertAlmostEqual(box["h"], box["H"] / 3, delta=2)
         self.assertAlmostEqual(box["cx"], box["W"] / 2, delta=2)
-        # same font as DISCONNECTED: bold monospace, white
+        # same font as DISCONNECTED: bold monospace; black on a white page
         st = p.evaluate("(() => { const s = getComputedStyle(%s); return [s.fontFamily, s.fontWeight, s.color]; })()"
                         % TITLE)
-        self.assertEqual(st, ["monospace", "700", "rgb(255, 255, 255)"])
+        self.assertEqual(st, ["monospace", "700", "rgb(0, 0, 0)"])
+        self.assertEqual(p.evaluate("getComputedStyle(document.querySelector('#intermission-layer > div'))"
+                                    ".backgroundColor"), "rgb(255, 255, 255)")
+        self.assertLess(p.evaluate("%s.getBoundingClientRect().bottom" % TIMER), box["H"])
         self.right(p)                                                    # audio: keeps running
         self.assertEqual(p.evaluate(IV + ".phase"), "count")
         self.assertEqual(self.state(p), ref_state(evs, 3))
