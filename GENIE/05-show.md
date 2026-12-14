@@ -87,7 +87,7 @@ Tutti sotto `static/js/show/`, ES modules, nessuna dipendenza esterna.
 |--------|-----------------|----------------|
 | `state.js` | funzioni pure | modello (vedi sopra) |
 | `sequencer.js` | `Sequencer` | carica show, cursor, `next()`, `prev()`, `goto(i)`, `reload()`; applica stati a engine/image; lancia media |
-| `audio.js` | `AudioManager` | `play(cueId, url, {mode, volume, loop, file})`, `stopAll()`, `stopCue(cueId)`, `status()`; max 8 voci (oltre: ferma la più vecchia); rilascio elementi a fine/stop (`pause(); removeAttribute('src'); load()`) |
+| `audio.js` | `AudioManager` | `play(cueId, url, {mode, volume, loop, file})`, `stopAll()`, `stopCue(cueId)`, `setCueVolume(cueId, volume)` (voci già in corso, v0.99k), `status()`; max 8 voci (oltre: ferma la più vecchia); rilascio elementi a fine/stop (`pause(); removeAttribute('src'); load()`) |
 | `video.js` | `VideoPlayer` | finto player full-screen (vedi §6); `play(cueId, url, file, volume)`, `stop()`, `tick()`, `status()`; un solo video, smontato a stop/fine/errore |
 | `image.js` | `ImageLayer` | `show(url, file, cueId)`, `slideshow(urls, files, intervalMs, cueId, key)`, `preload(url)`, `hide()`; fade 300 ms; cache LRU di immagini decodificate (max 5, bitmap grandi); `hide()` annulla le richieste pendenti e ferma lo slideshow |
 | `black.js` | `BlackLayer` | velo nero `#black-layer` (z 1150): `fadeIn(ms)`, `clear(ms)`, `set(on)`; `covering` a nero pieno (v0.99i) |
@@ -179,7 +179,7 @@ Dark come la regia. Carica `/api/show` e `/api/media`.
 - Titolo show; lista eventi con selezione; aggiungi (scelta tipo), duplica, elimina, sposta su/giù.
 - Form per evento in base al tipo; per i media, menu a tendina con i file di `/api/media` filtrati per kind (+ file attuale anche se mancante, segnalato).
 - Validazione live con `validateShow`; Salva (PUT) mostra errori 400 o warnings; indicatore modifiche non salvate + `beforeunload`.
-- Dopo salvataggio OK: invia `reload` sul canale.
+- Dopo salvataggio OK: invia `reload` sul canale. Il palco applica anche il nuovo `volume` agli audio già in corso (§22).
 - Nessun upload (i file si copiano a mano in `media/`).
 
 ## 9. Test
@@ -198,12 +198,12 @@ python -m unittest discover -s tests/e2e -t . -v     # E2E
 | API | `tests/test_api.py` | 28 | Flask test client su directory temporanee: pagine, `/media` (Range, 404), listing, `GET/PUT /api/show` (corrotto, atomico, `.bak`, warning, 400/413), tutte le regole di validazione |
 | E2E 01 | `test_01_sequencer.py` | 13 | cursore, frecce, auto-ripetizione ignorata, pressioni rapide, `goto`, `reload` |
 | E2E 02 | `test_02_engine_events.py` | 19 | LEVEL, POWER, CHAOS: valori, peak, reset a 30, interazione con W/S/P/L, undo |
-| E2E 03 | `test_03_audio.py` | 22 | AUDIO play/stop: overlay e replace, volume, loop (anche WAV), max 8 voci, undo per cue, file mancanti/corrotti, fine naturale |
+| E2E 03 | `test_03_audio.py` | 24 | AUDIO play/stop: overlay e replace, volume, loop (anche WAV), max 8 voci, undo per cue, file mancanti/corrotti, fine naturale |
 | E2E 04 | `test_04_video.py` | 25 | VIDEO play/stop: layer e cromatura, timecode, volume, render pause, sostituzione, fine, errori, fade-out, sequenze rapide |
 | E2E 05 | `test_05_image.py` | 18 | IMMAGINE: copertura, sostituzione, clear da altri eventi, undo, errori (layer nascosto), sequenze rapide |
 | E2E 06 | `test_06_chains.py` | 5 | catene di avanti/indietro su show misto, confronto con un modello di riferimento indipendente |
 | E2E 07 | `test_07_regia.py` | 24 | regia: connessione e lista cue, pulsanti, tastiera, modal "Vai al cue", media panel, FPS, error log, dark mode, riconnessione |
-| E2E 08 | `test_08_editor.py` | 27 | editor: caricamento, aggiungi/duplica/elimina/sposta, validazione live, salvataggio, warning, beforeunload, reload del palco dopo il salvataggio |
+| E2E 08 | `test_08_editor.py` | 29 | editor: caricamento, aggiungi/duplica/elimina/sposta, validazione live, salvataggio, warning, beforeunload, reload del palco dopo il salvataggio |
 | E2E 09 | `test_09_robustness.py` | 14 | show corrotto o malformato, reload fallito, codici API su HTTP, eccezioni e rejection catturate, log capped a 20, `ping`, comando sconosciuto |
 | E2E 10 | `test_10_perf.py` | 10 | budget FPS (`fps.min ≥ 25`) in idle, peak, chaos, chaos al 100, video, immagine, due audio + video, ripresa dopo immagine su chaos, CPU throttle 2× (4× informativo) |
 | E2E 11 | `test_11_soak.py` | 1 | ~60 s di avanti/indietro su show misto: heap e DOM |
@@ -502,3 +502,10 @@ Evento con campi `file` (immagine da `media/`, obbligatoria) e `minutes` (durata
 
 ### 21.4 Test
 `tests/unit/intermission.test.mjs`, `tests/test_api.py::test_intermission`, `tests/e2e/test_24_intermission.py` (sequenza completa con `skip()`, video fermato, sfuma a nero sopra, undo, regia, editor).
+
+## 22. v0.99k — Volume efficace sull'audio in corso
+
+- **Palco**: a ogni `reload` riuscito (salvataggio nell'editor o "Ricarica show") il sequencer applica il `volume` di ogni `audio_play` alle voci già in corso dello stesso cue (stesso `id`), senza farle ripartire. Se il reload fallisce il volume non cambia. Il resto dei media resta intatto.
+- **Editor**: mentre suona l'anteprima, cursore e campo VOLUME la cambiano subito, anche prima di salvare; un campo vuoto non la tocca.
+- Vale solo per `audio_play`: il volume di un video in corso vale dal lancio successivo.
+- Test: `test_03_audio.py` (incluso il segnale Web Audio) e `test_08_editor.py`.

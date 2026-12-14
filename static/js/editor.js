@@ -17,6 +17,7 @@
 
 import { EVENT_TYPES, validateShow, newEventId, SLIDE_INTERVAL, FADE_BLACK_SECS,
          INTERMISSION_MIN } from "/static/js/show/state.js";
+import { clampVolume } from "/static/js/show/audio.js";
 
 const $ = (id) => document.getElementById(id);
 const ch = new BroadcastChannel("viz-show");
@@ -341,7 +342,10 @@ function renderForm() {
     }
     if (ev.type === "audio_play" || ev.type === "video_play") {
         form.appendChild(field("VOLUME (0..1)", sliderPair(
-            () => (ev.volume === undefined ? 1 : ev.volume), (v) => edit((e) => { e.volume = v; }),
+            () => (ev.volume === undefined ? 1 : ev.volume), (v) => {
+                edit((e) => { e.volume = v; });
+                if (preview && v !== null) preview.volume = clampVolume(v);   // heard at once
+            },
             0, 1, 0.05, "f-volume", "f-volume-range", (x) => Number(x))));
     }
     if (ev.type === "audio_play") {
@@ -412,7 +416,7 @@ function renderPreview() {
         b.addEventListener("click", () => {
             if (preview) { stopPreview(); b.textContent = "▶ Anteprima audio"; return; }
             preview = new Audio(url);
-            preview.volume = Math.max(0, Math.min(1, Number(ev.volume === undefined ? 1 : ev.volume) || 0));
+            preview.volume = clampVolume(ev.volume);
             preview.onended = () => { stopPreview(); b.textContent = "▶ Anteprima audio"; };
             preview.play().catch(() => { stopPreview(); b.textContent = "▶ Anteprima audio"; });
             b.textContent = "■ Ferma anteprima";

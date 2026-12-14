@@ -54,6 +54,40 @@ class TestAudioPlay(E2EBase):
         self.assertEqual(vols[1], 0)
         self.assertEqual(vols[2], 1)
 
+    def test_reload_updates_volume_of_playing_voices(self):
+        # a1 is the wav: an mp3 may start with silence, and the signal check needs sound
+        p = self.open_stage([audio_play("beep.wav", id="a1", volume=1, loop=True),
+                             audio_play(id="a2", volume=1, loop=True)])
+        self.right(p, 2)
+        self.playing(p, 2)
+        p.evaluate("window.__els = __viz.audio.voices.map(v => v.el)")
+        # real signal on the Web Audio route, not just the element property
+        rms = """async () => { const v = __viz.audio.voices[0], c = v.src.context, a = c.createAnalyser();
+            a.fftSize = 32768; v.src.connect(a); await new Promise(r => setTimeout(r, 1000));
+            const b = new Float32Array(32768); a.getFloatTimeDomainData(b); v.src.disconnect(a);
+            return Math.sqrt(b.reduce((s, x) => s + x * x, 0) / b.length); }"""
+        self.assertGreater(p.evaluate(rms), 0)
+        self.write_show([audio_play("beep.wav", id="a1", volume=0, loop=True),
+                         audio_play(id="a2", volume=0.2, loop=True)])
+        p.evaluate("__viz.seq.reload()")
+        vols = p.evaluate("__viz.audio.voices.map(v => v.el.volume)")
+        self.assertEqual(vols[0], 0)
+        self.assertAlmostEqual(vols[1], 0.2, places=2)
+        p.wait_for_timeout(300)
+        self.assertEqual(p.evaluate(rms), 0)
+        # same elements, never restarted
+        self.assertTrue(p.evaluate("__viz.audio.voices.every((v, i) => v.el === __els[i] && !v.el.paused)"))
+        self.assert_clean(p)
+
+    def test_failed_reload_keeps_volume(self):
+        p = self.open_stage([audio_play(id="a1", volume=0.4, loop=True)])
+        self.right(p)
+        self.playing(p, 1)
+        with open(self.show_file, "w", encoding="utf-8") as f:
+            f.write("{rotto")
+        p.evaluate("__viz.seq.reload()")
+        self.assertAlmostEqual(p.evaluate("__viz.audio.voices[0].el.volume"), 0.4, places=2)
+
     def test_volume_default_is_full_when_omitted(self):
         ev = audio_play(id="a1")
         del ev["volume"]

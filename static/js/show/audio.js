@@ -2,6 +2,12 @@
 
 const MAX_VOICES = 8;
 
+// 0..1; missing or not a number -> 1 (full).
+export function clampVolume(x) {
+    var vol = Number(x);
+    return Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 1;
+}
+
 function release(el) {
     try { el.pause(); } catch (e) { /* ignore */ }
     try { el.removeAttribute("src"); el.load(); } catch (e) { /* ignore */ }
@@ -52,8 +58,7 @@ export class AudioManager {
                 blocked: false,           // play() refused by the autoplay policy
                 src: null,                // MediaElementAudioSourceNode (Web Audio) or null
             };
-            var vol = Number(opts.volume);
-            el.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 1;
+            el.volume = clampVolume(opts.volume);
             el.loop = v.loop;
             el.addEventListener("ended", () => this._remove(v));
             el.addEventListener("error", () => {
@@ -136,6 +141,13 @@ export class AudioManager {
         var list = this.voices.filter((v) => v.cueId === cueId);
         for (var i = 0; i < list.length; i++) this._remove(list[i]);
         if (list.length) this.onChange();
+    }
+
+    // Change the volume of the voices already playing for a cue (show saved in the editor).
+    setCueVolume(cueId, volume) {
+        for (var i = 0; i < this.voices.length; i++) {
+            if (this.voices[i].cueId === cueId) this.voices[i].el.volume = clampVolume(volume);
+        }
     }
 
     status() {
