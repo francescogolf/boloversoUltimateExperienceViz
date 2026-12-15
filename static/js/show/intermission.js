@@ -8,7 +8,16 @@
 // to black and stays black until the next display cue (stop()).
 //
 // Phases: "" (idle) · black · count · warn (<=30%) · final (<=10%) · end (fading) · done.
-// Test hooks: active, phase, remaining (ms), title, timerText, covering, skip(ms).
+// Optional audio (§23): it is scheduled so that it ENDS `before` seconds before the
+// countdown ends (start = minutes*60 - before - duration, counted from the start
+// of the countdown). If that is before the countdown starts, it starts with the
+// countdown, already that far into the file. It plays through the AudioManager
+// (voice cueId = the INTERVALLO cue id); stop() cancels it only if not started yet.
+//
+// Test hooks: active, phase, remaining (ms), title, timerText, covering, skip(ms),
+// audioState ("" none · load · wait · play · skip · error), audioIn (s to its start or null).
+
+import { intermissionAudioStart } from "./state.js";
 
 export const INTERMISSION_BLACK_MS = 3000;  // black before the screen appears (fixed)
 const SHOW_MS   = 800;       // the screen fades in
@@ -44,6 +53,9 @@ export class IntermissionLayer {
         opts = opts || {};
         this.container = opts.container || null;
         this.now = opts.now || function () { return performance.now(); };
+        this.audio = opts.audio || null;           // AudioManager
+        this.onError = opts.onError || function () {};
+        this._au = null;        // {url, file, volume, before, dur, state, probe}
         this.id = null;
         this.file = null;
         this.totalMs = 0;
@@ -66,11 +78,23 @@ export class IntermissionLayer {
     }
     get title() { return this._title ? this._title.textContent : ""; }
     get timerText() { return this._clock ? this._clock.textContent : ""; }
+    get audioState() { return this._au ? this._au.state : ""; }
+    // seconds until the audio starts (null when it is not waiting)
+    get audioIn() {
+        var a = this._au;
+        if (!a || a.state !== "wait" || !this.active) return null;
+        var t = intermissionAudioStart(this.totalMs / 60000, a.dur, a.before) - this._countdownSecs();
+        return Math.max(0, Math.ceil(t));
+    }
 
     // Start (or restart) the intermission. url: image URL, file: its name.
-    start(url, file, minutes, id) {
+    // audio (optional): {url, file, volume 0..1, before (s)}.
+    start(url, file, minutes, id, audio) {
         this._build();
         this._clearTimers();
+        this._cancelAudio();
+        // restart: the audio of a previous run of this cue stops
+        if (this.audio && id != null) { try { this.audio.stopCue(id); } catch (e) { /* ignore */ } }
         this.id = id == null ? null : id;
         this.file = file || null;
         this.totalMs = Math.max(1000, Math.round((+minutes || 0) * 60000));
@@ -91,6 +115,7 @@ export class IntermissionLayer {
         this._clock.className = "iv-text";
         this._clock.textContent = formatClock(this.totalMs);
         this.phase = "black";
+        if (audio && audio.url) this._loadAudio(audio);
         window.addEventListener("resize", this._onResize);
         this._timer = setInterval(() => this.update(), TICK_MS);
         this.update();
@@ -103,6 +128,7 @@ export class IntermissionLayer {
     stop(ms) {
         if (!this.active) return;
         this._clearTimers();
+        this._cancelAudio();       // not started yet: it never will; playing: it continues
         window.removeEventListener("resize", this._onResize);
         this.phase = "";
         this.id = null;
@@ -142,6 +168,7 @@ export class IntermissionLayer {
         }
         var rem = this.remaining;
         this._clock.textContent = formatClock(rem);
+        this._tickAudio();
         if (this.phase === "count" && rem <= this.totalMs * WARN_FRAC) {
             this.phase = "warn";
             this._morphT0 = el;
@@ -163,8 +190,76 @@ export class IntermissionLayer {
         }
     }
 
+    // AUDIO ■ while waiting: the INTERVALLO audio will not start.
+    cancelAudio() { this._cancelAudio(); }
+
     // ---- internals -----------------------------------------------------
     _elapsed() { return this.now() - this._t0 + this._offset; }
+    _countdownSecs() { return Math.max(0, this._elapsed() - INTERMISSION_BLACK_MS) / 1000; }
+
+    // Read the audio duration first (metadata only), then wait for its start time.
+    _loadAudio(audio) {
+        var a = { url: audio.url, file: audio.file || "", volume: audio.volume, dur: NaN,
+                  before: Math.max(0, +audio.before || 0), state: "load", probe: null };
+        this._au = a;
+        try {
+            var p = new Audio();
+            p.preload = "metadata";
+            a.probe = p;
+            p.addEventListener("loadedmetadata", () => {
+                if (this._au !== a) return;
+                var d = p.duration;
+                this._releaseProbe(a);
+                if (!Number.isFinite(d) || d <= 0) { this._audioError(a, "durata non leggibile"); return; }
+                a.dur = d;
+                a.state = "wait";
+                this._tickAudio();
+            });
+            p.addEventListener("error", () => {
+                if (this._au !== a) return;
+                this._releaseProbe(a);
+                this._audioError(a, "file non leggibile");
+            });
+            p.src = a.url;
+        } catch (err) { this._audioError(a, err && err.message || String(err)); }
+    }
+
+    _audioError(a, why) {
+        a.state = "error";
+        try { this.onError("intervallo audio: " + a.file + " (" + why + ")", this.id); } catch (e) { /* ignore */ }
+    }
+
+    _releaseProbe(a) {
+        var p = a.probe;
+        a.probe = null;
+        if (p) { try { p.removeAttribute("src"); p.load(); } catch (e) { /* ignore */ } }
+    }
+
+    // Start the audio when its time has come (only while the countdown runs).
+    _tickAudio() {
+        var a = this._au;
+        if (!a || a.state !== "wait") return;
+        if (this.phase !== "count" && this.phase !== "warn" && this.phase !== "final") return;
+        var start = intermissionAudioStart(this.totalMs / 60000, a.dur, a.before);
+        var now = this._countdownSecs();
+        if (now < start) return;
+        var at = now - start;                      // seconds into the file (late tick / long file)
+        if (at >= a.dur - 0.05) { a.state = "skip"; return; }   // its end is already past
+        a.state = "play";
+        if (!this.audio) return;
+        var url = a.url + (at > 0.15 ? "#t=" + at.toFixed(2) : "");
+        try {
+            this.audio.play(this.id, url, { mode: "overlay", volume: a.volume, loop: false,
+                                            file: a.file, mouth: false });
+        } catch (err) { this._audioError(a, err && err.message || String(err)); }
+    }
+
+    _cancelAudio() {
+        var a = this._au;
+        if (!a) return;
+        this._releaseProbe(a);
+        this._au = null;
+    }
 
     _clearTimers() {
         if (this._timer) { clearInterval(this._timer); this._timer = null; }

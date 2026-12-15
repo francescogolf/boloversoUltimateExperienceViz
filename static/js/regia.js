@@ -260,6 +260,10 @@ function renderMedia(s) {
         const ph = { black: "nero iniziale", count: "", warn: "STIAMO PER RICOMINCIARE", final: "ultimi secondi",
                      end: "sfuma a nero", done: "finito, nero" }[iv.phase] || iv.phase;
         txt += (txt ? " · " : "") + "INTERVALLO " + clock + (ph ? " (" + ph + ")" : "");
+        if (iv.audioIn != null) {
+            const a = Math.max(0, iv.audioIn | 0);
+            txt += " · ♪ parte tra " + String(Math.floor(a / 60)).padStart(2, "0") + ":" + String(a % 60).padStart(2, "0");
+        }
     }
     if (st.slideshow) txt += (txt ? " · " : "") + "SLIDESHOW " + (sc.slide || "-") + "/" + st.slideshow.files +
         " ogni " + st.slideshow.interval + " s" + (sc.image ? " — " + sc.image : "");

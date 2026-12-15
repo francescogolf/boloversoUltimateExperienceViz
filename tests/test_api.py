@@ -299,6 +299,12 @@ class TestPutInvalid(ApiTestCase):
         w = r.get_json()["warnings"]
         self.assertEqual(len(w), 1)
         self.assertIn("manca.png", w[0])
+        # audio of the INTERVALLO: valid, and a missing one is a warning too
+        r = self.put(self.show(ev(id="i", type="intermission", file="a.png", audio="manca.mp3",
+                                  audio_volume=0.5, audio_before=60)))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.get_json()["warnings"]), 1)
+        self.assertIn("manca.mp3", r.get_json()["warnings"][0])
         self.assertEqual(self.put(self.original).status_code, 200)     # back to the baseline
         bad = [
             (ev(id="i", type="intermission"), "file mancante"),
@@ -307,6 +313,12 @@ class TestPutInvalid(ApiTestCase):
             (ev(id="i", type="intermission", file="a.png", minutes=181), "minutes deve essere un numero di minuti 0.1..180"),
             (ev(id="i", type="intermission", file="a.png", minutes="10"), "minutes deve essere un numero di minuti 0.1..180"),
             (ev(id="i", type="intermission", file="a.png", minutes=True), "minutes deve essere un numero di minuti 0.1..180"),
+            (ev(id="i", type="intermission", file="a.png", audio="a.png"), "audio: estensione non valida per audio"),
+            (ev(id="i", type="intermission", file="a.png", audio="x/a.mp3"), "audio: solo nome, senza percorso"),
+            (ev(id="i", type="intermission", file="a.png", audio=""), "audio: nome mancante"),
+            (ev(id="i", type="intermission", file="a.png", audio_volume=2), "audio_volume deve essere 0..1"),
+            (ev(id="i", type="intermission", file="a.png", audio_before=-5),
+             "audio_before deve essere un numero di secondi 0..10800"),
         ]
         for e, msg in bad:
             with self.subTest(ev=e):

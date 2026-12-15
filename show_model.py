@@ -21,6 +21,7 @@ BAR_COUNT = 7
 SLIDE_INTERVAL = (0.5, 3600)
 FADE_BLACK_SECS = (0, 60)
 INTERMISSION_MIN = (0.1, 180)
+INTERMISSION_AUDIO_BEFORE = (0, 10800)
 
 
 def kind_of(file):
@@ -51,8 +52,8 @@ def media_files(ev):
         return []
     if isinstance(ev.get("files"), list):
         return [f for f in ev["files"] if isinstance(f, str) and f]
-    f = ev.get("file")
-    return [f] if isinstance(f, str) and f else []
+    out = [ev.get("file"), ev.get("audio") if ev.get("type") == "intermission" else None]
+    return [f for f in out if isinstance(f, str) and f]
 
 
 def validate_event(ev):
@@ -119,6 +120,19 @@ def validate_event(ev):
         errs.append("duration deve essere un numero di secondi 0..60")
     if t == "intermission" and "minutes" in ev and not _in_range(ev["minutes"], *INTERMISSION_MIN):
         errs.append("minutes deve essere un numero di minuti 0.1..180")
+    if t == "intermission":
+        if "audio" in ev:
+            a = ev["audio"]
+            if not isinstance(a, str) or not a:
+                errs.append("audio: nome mancante")
+            elif re.search(r"[\\/]", a) or a.startswith("."):
+                errs.append("audio: solo nome, senza percorso")
+            elif kind_of(a) != "audio":
+                errs.append("audio: estensione non valida per audio")
+        if "audio_volume" in ev and not _in_range(ev["audio_volume"], 0, 1):
+            errs.append("audio_volume deve essere 0..1")
+        if "audio_before" in ev and not _in_range(ev["audio_before"], *INTERMISSION_AUDIO_BEFORE):
+            errs.append("audio_before deve essere un numero di secondi 0..10800")
     if t == "bar":
         b, v = ev.get("bar"), ev.get("value")
         if not _is_int(b) or not (1 <= b <= BAR_COUNT):

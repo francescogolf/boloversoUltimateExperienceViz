@@ -77,7 +77,8 @@ var image = new ImageLayer({
 });
 var black = new BlackLayer({ container: document.getElementById("black-layer") });
 var outage = new OutageFX({ dashboard: dashEl, trend: charts[0] });
-var intermission = new IntermissionLayer({ container: document.getElementById("intermission-layer") });
+var intermission = new IntermissionLayer({ container: document.getElementById("intermission-layer"),
+                                          audio: audio, onError: addError });
 var seq = new Sequencer({
     engine: engine, audio: audio, video: video, image: image, black: black, outage: outage,
     intermission: intermission,
@@ -143,7 +144,8 @@ function buildStatus() {
         screen: { image: image.current, slide: image.slideKey ? image.slideIndex + 1 : 0,
                   black: black.on, outage: outage.active ? outage.phase : "",
                   intermission: intermission.active ? { phase: intermission.phase,
-                                                        remaining: Math.ceil(intermission.remaining / 1000) } : null },
+                                                        remaining: Math.ceil(intermission.remaining / 1000),
+                                                        audioIn: intermission.audioIn } : null },
         engine: { level: r2(engine.level), power: r2(engine.power), chaos: r2(engine.chaos),
                   amazon: r2(engine.amazon), bagai: r2(engine.bagai), peak: r2(engine.peak),
                   barHold: engine.barHold ? engine.barHold.slice() : null },

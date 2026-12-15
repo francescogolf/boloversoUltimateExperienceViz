@@ -10,13 +10,15 @@
 //     f-bar (select: bar 1..7; for bar_release also "tutte" = 0), f-value / f-value-range
 //     (also used by "bar", 0..100), f-mouth (checkbox "anima la bocca" of audio_play:
 //     checked = field absent, unchecked writes mouth:false)
+//     INTERVALLO audio (§23): f-iv-audio (select, "" = none), f-iv-audio-volume(-range),
+//     f-iv-audio-before(-range) (seconds), f-iv-audio-info (computed start time)
 //
 // Rendering strategy: the list is re-rendered on every edit (cheap, a few dozen rows);
 // the form is rebuilt only when the selection or the list structure changes, so typing
 // never loses focus.
 
 import { EVENT_TYPES, validateShow, newEventId, SLIDE_INTERVAL, FADE_BLACK_SECS,
-         INTERMISSION_MIN } from "/static/js/show/state.js";
+         INTERMISSION_MIN, INTERMISSION_AUDIO_BEFORE, intermissionAudioStart } from "/static/js/show/state.js";
 import { clampVolume } from "/static/js/show/audio.js";
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +30,8 @@ let selected = -1;
 let savedSnapshot = "";         // JSON of the last loaded/saved show (dirty detection)
 let errorsByIndex = new Map();  // index -> [messages]
 let preview = null;             // current <audio> preview element
+const durations = new Map();    // audio file -> duration [s] (NaN = unreadable), for the INTERVALLO info
+let ivInfoUpdate = null;        // refreshes the INTERVALLO audio info line of the open form
 
 const snapshot = () => JSON.stringify(show);
 const isDirty = () => snapshot() !== savedSnapshot;
@@ -116,7 +120,7 @@ function describe(ev) {
         }
         case "fade_black": return m.label + " (" + (ev.duration === undefined ? FADE_BLACK_SECS.def : ev.duration) + " s)";
         case "intermission": return m.label + " " + (ev.minutes === undefined ? INTERMISSION_MIN.def : ev.minutes) +
-            " min — " + (ev.file || "(nessuna immagine)");
+            " min — " + (ev.file || "(nessuna immagine)") + (ev.audio ? " + ♪ " + ev.audio : "");
         default: return m.label;
     }
 }
@@ -182,6 +186,82 @@ function fileSelect(ev, kind) {
         renderPreview(); // refresh image preview / audio button for the new file
     });
     return sel;
+}
+
+const mmss = (s) => {
+    s = Math.max(0, Math.round(s));
+    return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+};
+
+// Duration of a media audio file (metadata only), cached; calls back when known.
+function audioDuration(file, cb) {
+    if (durations.has(file)) { cb(durations.get(file)); return; }
+    const a = new Audio();
+    a.preload = "metadata";
+    const done = (d) => {
+        durations.set(file, d);
+        try { a.removeAttribute("src"); a.load(); } catch (e) { /* ignore */ }
+        cb(d);
+    };
+    a.addEventListener("loadedmetadata", () => done(a.duration));
+    a.addEventListener("error", () => done(NaN));
+    a.src = "/media/" + encodeURIComponent(file);
+}
+
+// INTERVALLO: optional audio that ENDS `audio_before` seconds before the countdown ends.
+function intermissionAudioFields(form, ev) {
+    const sel = el("select"); tid(sel, "f-iv-audio");
+    const names = filesOf("audio");
+    const cur = ev.audio || "";
+    sel.appendChild(new Option("(nessun audio)", ""));
+    if (cur && !names.includes(cur)) sel.appendChild(new Option(cur + " (mancante)", cur));
+    names.forEach((n) => sel.appendChild(new Option(n, n)));
+    sel.value = cur;
+    sel.addEventListener("change", () => {
+        edit((e) => {
+            if (sel.value) {
+                e.audio = sel.value;
+                if (e.audio_volume === undefined) e.audio_volume = 1;
+                if (e.audio_before === undefined) e.audio_before = INTERMISSION_AUDIO_BEFORE.def;
+            } else { delete e.audio; delete e.audio_volume; delete e.audio_before; }
+        });
+        refresh(true);          // show / hide the audio fields
+    });
+    form.appendChild(field("AUDIO DELL'INTERVALLO (facoltativo)", sel));
+    ivInfoUpdate = null;
+    if (!cur) return;
+    form.appendChild(field("VOLUME AUDIO (0..1)", sliderPair(
+        () => (ev.audio_volume === undefined ? 1 : ev.audio_volume), (v) => edit((e) => { e.audio_volume = v; }),
+        0, 1, 0.05, "f-iv-audio-volume", "f-iv-audio-volume-range", (x) => Number(x))));
+    const pair = sliderPair(
+        () => (ev.audio_before === undefined ? INTERMISSION_AUDIO_BEFORE.def : ev.audio_before),
+        (v) => { edit((e) => { e.audio_before = v; }); if (ivInfoUpdate) ivInfoUpdate(); },
+        0, 600, 1, "f-iv-audio-before", "f-iv-audio-before-range", (x) => Number(x));
+    pair.querySelector("input[type=number]").max = INTERMISSION_AUDIO_BEFORE.max;
+    form.appendChild(field("L'AUDIO FINISCE QUANTI SECONDI PRIMA DELLA FINE DEL COUNTDOWN", pair));
+    const info = tid(el("div", "lbl", ""), "f-iv-audio-info");
+    form.appendChild(info);
+    const update = () => {
+        const file = ev.audio;
+        if (!file) return;
+        if (!names.includes(file)) { info.textContent = "File audio non trovato in media/."; return; }
+        audioDuration(file, (d) => {
+            if (ivInfoUpdate !== update || ev.audio !== file) return;   // form changed meanwhile
+            if (!Number.isFinite(d)) { info.textContent = "Durata dell'audio non leggibile."; return; }
+            const total = (ev.minutes === undefined ? INTERMISSION_MIN.def : Number(ev.minutes) || 0) * 60;
+            const before = Number(ev.audio_before) || 0;
+            const start = intermissionAudioStart(total / 60, d, before);
+            let t = "Audio di " + mmss(d) + ". ";
+            if (before >= total) t += "Finirebbe prima che il countdown cominci: non verrà riprodotto.";
+            else if (start >= 0) t += "Parte quando il timer segna " + mmss(total - start) +
+                " e finisce quando segna " + mmss(before) + ".";
+            else t += "È più lungo del tempo disponibile: parte subito con il countdown, già avanzato di " +
+                mmss(-start) + ", e finisce quando il timer segna " + mmss(before) + ".";
+            info.textContent = t;
+        });
+    };
+    ivInfoUpdate = update;
+    update();
 }
 
 // Slideshow: ordered list of images (↑ ↓ ✕) + a select to append one.
@@ -259,6 +339,7 @@ function onOff(ev) {
 
 function renderForm() {
     stopPreview();
+    ivInfoUpdate = null;
     const form = $("ed-form");
     form.textContent = "";
     const ev = show.events[selected];
@@ -324,13 +405,16 @@ function renderForm() {
         fileSelect(ev, kind)));
     if (ev.type === "intermission") {
         form.appendChild(field("DURATA DEL COUNTDOWN (minuti)", sliderPair(
-            () => (ev.minutes === undefined ? INTERMISSION_MIN.def : ev.minutes), (v) => edit((e) => { e.minutes = v; }),
+            () => (ev.minutes === undefined ? INTERMISSION_MIN.def : ev.minutes),
+            (v) => { edit((e) => { e.minutes = v; }); if (ivInfoUpdate) ivInfoUpdate(); },
             0.5, 60, 0.5, "f-minutes", "f-minutes-range", (x) => Number(x))));
+        intermissionAudioFields(form, ev);
         form.appendChild(field("EFFETTO", el("div", "",
             "Spariscono tutte le grafiche (anche video e immagini): 3 secondi di nero, poi l'immagine in alto, " +
             "la scritta INTERVALLO e il countdown. Al 30% del tempo INTERVALLO diventa STIAMO PER RICOMINCIARE " +
-            "(lampeggia bianco/rosso, anche il timer); al 10% il timer resta rosso. A zero sfuma a nero e resta " +
-            "nero fino al cue successivo. L'audio continua.")));
+            "(lampeggia nero/rosso, anche il timer); al 10% il timer resta rosso. A zero sfuma a nero e resta " +
+            "nero fino al cue successivo. L'audio continua. L'audio facoltativo dell'intervallo parte da solo " +
+            "in modo da finire il numero di secondi scelto prima della fine del countdown.")));
     }
     if (ev.type === "audio_play") {
         const mode = el("select"); tid(mode, "f-mode");

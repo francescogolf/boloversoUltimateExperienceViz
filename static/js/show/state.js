@@ -30,7 +30,7 @@ export const EVENT_TYPES = {
     slideshow_stop: { label: "FINE SLIDESHOW", kind: null },
     fade_black: { label: "SFUMA A NERO",     kind: null },
     outage:     { label: "BLACKOUT",         kind: null },
-    intermission: { label: "INTERVALLO",     kind: "image" },  // `minutes`: countdown length
+    intermission: { label: "INTERVALLO",     kind: "image" },  // `minutes`; optional `audio` (§23)
     bar:        { label: "BARRA",            kind: null },
     bar_release:{ label: "RILASCIA BARRA",   kind: null },
 };
@@ -48,7 +48,7 @@ export const DEFAULT_STATE = Object.freeze({
     image: null,     // file name of the image currently covering the stage
     slideshow: null, // {id, files, interval} of the running slideshow (excludes image)
     black: false,    // stage faded to black (layer above everything)
-    intermission: null, // {id, file, minutes} of the running INTERVALLO screen
+    intermission: null, // {id, file, minutes[, audio, audioVolume, audioBefore]} of the running INTERVALLO
     // per-bar hold level (0..100) or null = bar free. Index 0 = bar 1.
     bars: Object.freeze([null, null, null, null, null, null, null]),
 });
@@ -72,6 +72,8 @@ export const SLIDE_INTERVAL = Object.freeze({ min: 0.5, max: 3600, def: 5 });
 export const FADE_BLACK_SECS = Object.freeze({ min: 0, max: 60, def: 3 });
 // INTERVALLO countdown length [min].
 export const INTERMISSION_MIN = Object.freeze({ min: 0.1, max: 180, def: 10 });
+// INTERVALLO audio: it must END `audio_before` seconds before the countdown ends.
+export const INTERMISSION_AUDIO_BEFORE = Object.freeze({ min: 0, max: 10800, def: 0 });
 
 export function kindOf(file) {
     if (typeof file !== "string") return null;
@@ -150,7 +152,7 @@ export function applyEvent(state, ev) {
             // INTERVALLO: everything disappears (image/slideshow/black/video), 3 s of
             // black, then image + INTERVALLO + countdown. Engine state is untouched.
             if (typeof ev.file === "string" && ev.file)
-                s.intermission = { id: ev.id, file: ev.file, minutes: intermissionMinutes(ev) };
+                s.intermission = intermissionInfo(ev);
             break;
         case "bar":
             if (isBarIndex(ev.bar) && Number.isFinite(ev.value)) {
@@ -212,6 +214,32 @@ export function fadeBlackSecs(ev) {
     return Math.max(FADE_BLACK_SECS.min, Math.min(FADE_BLACK_SECS.max, v));
 }
 
+// State entry of an INTERVALLO cue (audio fields only when it has an audio).
+function intermissionInfo(ev) {
+    const it = { id: ev.id, file: ev.file, minutes: intermissionMinutes(ev) };
+    if (typeof ev.audio === "string" && ev.audio) {
+        it.audio = ev.audio;
+        const v = Number(ev.audio_volume);
+        it.audioVolume = ev.audio_volume === undefined || !Number.isFinite(v) ? 1 : Math.max(0, Math.min(1, v));
+        it.audioBefore = intermissionAudioBefore(ev);
+    }
+    return it;
+}
+
+// Seconds between the end of the INTERVALLO audio and the end of the countdown.
+export function intermissionAudioBefore(ev) {
+    const v = ev && Number(ev.audio_before);
+    if (!Number.isFinite(v)) return INTERMISSION_AUDIO_BEFORE.def;
+    return Math.max(INTERMISSION_AUDIO_BEFORE.min, Math.min(INTERMISSION_AUDIO_BEFORE.max, v));
+}
+
+// When the INTERVALLO audio starts, in seconds from the start of the countdown
+// (after the black). Negative = it should have started earlier: it starts at once,
+// `-start` seconds into the file, so that it still ends on time.
+export function intermissionAudioStart(minutes, durationSecs, beforeSecs) {
+    return minutes * 60 - beforeSecs - durationSecs;
+}
+
 // INTERVALLO countdown length [min] (default 10, clamped to INTERMISSION_MIN).
 export function intermissionMinutes(ev) {
     const v = ev && Number(ev.minutes);
@@ -257,7 +285,8 @@ export function describeEvent(ev) {
             return t + " " + n + (n === 1 ? " immagine" : " immagini") + " ogni " + slideInterval(ev) + " s";
         }
         case "fade_black": return t + " (" + fadeBlackSecs(ev) + " s)";
-        case "intermission": return t + " " + intermissionMinutes(ev) + " min — " + ev.file;
+        case "intermission": return t + " " + intermissionMinutes(ev) + " min — " + ev.file +
+            (ev.audio ? " + ♪ " + ev.audio + " (finisce " + intermissionAudioBefore(ev) + " s prima)" : "");
         default: return t;
     }
 }
@@ -316,6 +345,19 @@ export function validateEvent(ev) {
     if (ev.type === "intermission" && ev.minutes !== undefined && (typeof ev.minutes !== "number" ||
         !(ev.minutes >= INTERMISSION_MIN.min && ev.minutes <= INTERMISSION_MIN.max)))
         errs.push("minutes deve essere un numero di minuti 0.1..180");
+    if (ev.type === "intermission") {
+        if (ev.audio !== undefined) {
+            if (typeof ev.audio !== "string" || !ev.audio) errs.push("audio: nome mancante");
+            else if (/[\\/]/.test(ev.audio) || ev.audio.startsWith(".")) errs.push("audio: solo nome, senza percorso");
+            else if (kindOf(ev.audio) !== "audio") errs.push("audio: estensione non valida per audio");
+        }
+        if (ev.audio_volume !== undefined &&
+            (typeof ev.audio_volume !== "number" || !(ev.audio_volume >= 0 && ev.audio_volume <= 1)))
+            errs.push("audio_volume deve essere 0..1");
+        if (ev.audio_before !== undefined && (typeof ev.audio_before !== "number" ||
+            !(ev.audio_before >= INTERMISSION_AUDIO_BEFORE.min && ev.audio_before <= INTERMISSION_AUDIO_BEFORE.max)))
+            errs.push("audio_before deve essere un numero di secondi 0..10800");
+    }
     if (ev.type === "bar") {
         if (!isBarIndex(ev.bar)) errs.push("bar deve essere un intero 1..7");
         if (!Number.isInteger(ev.value) || ev.value < 0 || ev.value > 100)

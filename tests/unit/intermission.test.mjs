@@ -121,3 +121,60 @@ test("sequencer: re-executing INTERVALLO always restarts the countdown; preloads
     f.seq.next();
     assert.deepEqual(only(f.calls, "iv.start").map((c) => c[4]), ["i1", "i2"]);
 });
+
+// ---------------------------------------------------------------- audio (§23)
+import { intermissionAudioStart, intermissionAudioBefore } from "../../static/js/show/state.js";
+
+const IVA = { ...IV, audio: "musica.mp3", audio_volume: 0.4, audio_before: 60 };
+
+test("intermission audio: state, defaults, start time", () => {
+    assert.deepEqual(applyEvent(S(), IVA).intermission,
+        { id: "i1", file: "logo.png", minutes: 12, audio: "musica.mp3", audioVolume: 0.4, audioBefore: 60 });
+    assert.deepEqual(applyEvent(S(), { ...IV, audio: "m.wav" }).intermission,
+        { id: "i1", file: "logo.png", minutes: 12, audio: "m.wav", audioVolume: 1, audioBefore: 0 });
+    assert.equal(intermissionAudioBefore({}), 0);
+    assert.equal(intermissionAudioBefore({ audio_before: 99999 }), 10800);
+    // the example: 10 min countdown, 6 min audio, ends 60 s before -> starts at minute 3
+    assert.equal(intermissionAudioStart(10, 360, 60), 180);
+    assert.equal(intermissionAudioStart(5, 360, 60), -120);     // too long: 2 min already played
+    assert.equal(describeEvent(IVA), "INTERVALLO 12 min — logo.png + ♪ musica.mp3 (finisce 60 s prima)");
+});
+
+test("intermission audio: validation", () => {
+    assert.deepEqual(validateEvent(IVA), []);
+    const bad = [
+        [{ audio: "" }, "audio: nome mancante"], [{ audio: 3 }, "audio: nome mancante"],
+        [{ audio: "a/b.mp3" }, "audio: solo nome, senza percorso"],
+        [{ audio: "a.png" }, "audio: estensione non valida per audio"],
+        [{ audio_volume: 1.5 }, "audio_volume deve essere 0..1"],
+        [{ audio_volume: "1" }, "audio_volume deve essere 0..1"],
+        [{ audio_before: -1 }, "audio_before deve essere un numero di secondi 0..10800"],
+        [{ audio_before: 10801 }, "audio_before deve essere un numero di secondi 0..10800"],
+        [{ audio_before: true }, "audio_before deve essere un numero di secondi 0..10800"],
+    ];
+    for (const [extra, msg] of bad) assert.deepEqual(validateEvent({ ...IV, ...extra }), [msg], JSON.stringify(extra));
+});
+
+test("sequencer: INTERVALLO passes its audio; undo stops it; AUDIO ■ cancels a waiting one", async () => {
+    const f = fakes();
+    const stops = [];
+    f.seq.audio = { play() {}, stopAll() { stops.push("all"); }, stopCue(id) { stops.push(id); } };
+    let cancelled = 0;
+    f.iv.cancelAudio = () => { cancelled++; };
+    const starts = [];
+    const orig = f.iv.start;
+    f.iv.start = function (...a) { starts.push(a[4]); return orig.apply(this, a); };
+    globalThis.fetch = async () => ({ ok: true, status: 200,
+        json: async () => ({ events: [IVA, { id: "s", type: "audio_stop" }, IV] }) });
+    await f.seq.load();
+    f.seq.next();
+    assert.deepEqual(starts, [{ url: "/media/musica.mp3", file: "musica.mp3", volume: 0.4, before: 60 }]);
+    f.seq.next();                                    // AUDIO ■
+    assert.equal(cancelled, 1);
+    assert.deepEqual(stops, ["all"]);
+    f.seq.prev();                                    // undo AUDIO ■: nothing restarted
+    f.seq.prev();                                    // undo INTERVALLO: its audio stops
+    assert.deepEqual(stops, ["all", "i1"]);
+    f.seq.next(); f.seq.next(); f.seq.next();        // INTERVALLO without audio
+    assert.equal(starts[starts.length - 1], null);
+});
