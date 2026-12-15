@@ -48,7 +48,7 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | `slideshow` | `files` lista di immagini (≥ 1, in ordine), `interval` secondi 0.5..3600 (default 5) (v0.99i) | slideshow a schermo intero, stessa interfaccia di `image_show`; cicla finché `slideshow_stop` o un altro evento di visualizzazione (§20.1) |
 | `slideshow_stop` | — (v0.99i) | chiude slideshow/immagine e torna ai grafici |
 | `fade_black` | `duration` secondi 0..60 (default 3) (v0.99i) | sfuma a nero completo sopra tutto; resta nero fino al prossimo evento di visualizzazione (§20.2) |
-| `intermission` | `file` immagine (in alto), `minutes` minuti 0.1..180 (default 10) (v0.99j) | INTERVALLO: 3 s di nero, poi immagine + scritta INTERVALLO + countdown; avvisi al 30% e al 10%; a zero sfuma a nero e resta nero (§21) |
+| `intermission` | `file` immagine (in alto), `minutes` minuti 0.1..180 (default 10) (v0.99j); facoltativi `audio` (.wav .mp3 .ogg), `audio_volume` 0..1 (default 1), `audio_before` secondi 0..10800 (default 0) (v0.99m) | INTERVALLO: 3 s di nero, poi immagine + scritta INTERVALLO + countdown; avvisi al 30% e al 10%; a zero sfuma a nero e resta nero (§21); l'audio finisce `audio_before` s prima della fine del countdown (§23) |
 | `outage` | — (v0.99i) | BLACKOUT: guasto elettrico di 10 s da DISCONNECTED; l'"UPS" riaccende lo schermo ma resta DISCONNECTED, mai CONNECTED (§20.3) |
 
 Comuni: `id` (stringa unica, obbligatoria), `label` e `notes` opzionali (solo per regia/editor). Validazione: `validateShow()` in state.js (client) e la sua copia Python nel server (stesse regole, stessi messaggi in italiano). Un file media inesistente NON è un errore di validazione: è un **warning** al salvataggio e un errore runtime in regia.
@@ -509,3 +509,29 @@ Evento con campi `file` (immagine da `media/`, obbligatoria) e `minutes` (durata
 - **Editor**: mentre suona l'anteprima, cursore e campo VOLUME la cambiano subito, anche prima di salvare; un campo vuoto non la tocca.
 - Vale solo per `audio_play`: il volume di un video in corso vale dal lancio successivo.
 - Test: `test_03_audio.py` (incluso il segnale Web Audio) e `test_08_editor.py`.
+
+## 23. v0.99m — Audio dell'INTERVALLO
+
+Il cue `intermission` può avere un audio (`audio`, file in `media/`), con `audio_volume` (0..1, default 1) e `audio_before` (secondi, 0..10800, default 0). L'audio è programmato in modo da **finire `audio_before` secondi prima della fine del countdown**.
+
+### 23.1 Quando parte
+- Tempi contati dall'inizio del countdown (dopo i 3 s di nero). `T` = durata del countdown, `D` = durata dell'audio (letta dai metadati all'avvio del cue), `X` = `audio_before`.
+- Partenza = `T − X − D` (`intermissionAudioStart(minutes, D, X)` in `state.js`). Esempio: countdown 10 min, audio 6 min, X = 60 s → parte al minuto 3 (il timer segna 07:00) e finisce quando il timer segna 01:00.
+- Partenza negativa (audio più lungo del tempo disponibile): parte subito con il countdown, già avanzato di `−partenza` secondi (frammento `#t=` sull'URL), così finisce comunque X s prima. Anche un tick in ritardo o un `skip()` vengono compensati così.
+- Se `X ≥ T` la fine dell'audio cadrebbe prima del countdown: non viene riprodotto (`audioState` = `skip`).
+
+### 23.2 Riproduzione e comandi
+- Suona tramite l'`AudioManager` come una voce del cue INTERVALLO (`cueId` = id del cue), overlay, niente loop, senza bocca (lo schermo è coperto). Compare nel pannello media della regia come gli altri audio.
+- Cue successivo (→) che chiude l'INTERVALLO: se l'audio sta già suonando **continua**; se non è ancora partito **non parte più**.
+- Indietro (←) sul cue INTERVALLO o "vai al cue": l'audio si ferma. Rieseguire il cue fa ripartire da capo countdown e programmazione.
+- AUDIO ■ ferma l'audio e annulla anche quello in attesa (lo schermo INTERVALLO resta).
+- File illeggibile o durata sconosciuta: errore nel log della regia, l'INTERVALLO prosegue senza audio.
+- `IntermissionLayer`: `start(url, file, minutes, id, audio)` con `audio = {url, file, volume, before}`; `cancelAudio()`; hook `audioState` (`""`, `load`, `wait`, `play`, `skip`, `error`) e `audioIn` (secondi alla partenza, o `null`).
+
+### 23.3 Regia ed editor
+- Regia: nella riga "Schermo" compare "♪ parte tra mm:ss" finché l'audio è in attesa (status `screen.intermission.audioIn`).
+- Editor: campo AUDIO DELL'INTERVALLO (`f-iv-audio`, "(nessun audio)" toglie i tre campi); quando c'è un audio, VOLUME AUDIO (`f-iv-audio-volume`) e "L'AUDIO FINISCE QUANTI SECONDI PRIMA DELLA FINE DEL COUNTDOWN" (`f-iv-audio-before`, cursore 0..600, campo numerico fino a 10800). Sotto, una riga (`f-iv-audio-info`) calcola la durata del file e dice quando parte e quando finisce sul timer.
+- `show_model.media_files` include `audio`: un file mancante dà un warning al salvataggio.
+
+### 23.4 Test
+`tests/unit/intermission.test.mjs` (stato, formula, validazione, sequencer), `tests/test_api.py::test_intermission`, `tests/e2e/test_24_intermission.py::TestIntermissionAudio` (partenza ritardata, file troppo lungo, audio già finito, cue successivo, undo e AUDIO ■, regia, editor).

@@ -135,8 +135,8 @@ export class Sequencer {
     _undoMedia(ev) {
         if (ev) {
             try {
-                if (ev.type === "audio_play") {
-                    this.audio.stopCue(ev.id);
+                if (ev.type === "audio_play" || ev.type === "intermission") {
+                    this.audio.stopCue(ev.id);         // INTERVALLO: its audio (§23)
                 } else if (ev.type === "video_play" && this._videoCue === ev.id) {
                     this.video.stop();
                     this._videoCue = null;
@@ -196,7 +196,11 @@ export class Sequencer {
         try {
             var it = s.intermission;
             if (it) {
-                if (fresh || !iv.isRunning(it.id)) iv.start(mediaUrl(it.file), it.file, it.minutes, it.id);
+                if (fresh || !iv.isRunning(it.id)) {
+                    var au = it.audio ? { url: mediaUrl(it.audio), file: it.audio,
+                                          volume: it.audioVolume, before: it.audioBefore } : null;
+                    iv.start(mediaUrl(it.file), it.file, it.minutes, it.id, au);
+                }
             } else if (iv.active) {
                 iv.stop(ms);
             }
@@ -255,6 +259,9 @@ export class Sequencer {
                     break;
                 case "audio_stop":
                     this.audio.stopAll();
+                    // an INTERVALLO audio still waiting will not start either
+                    if (this.intermission && typeof this.intermission.cancelAudio === "function")
+                        this.intermission.cancelAudio();
                     break;
                 case "video_play":
                     if (!this._okFile(ev)) return;
