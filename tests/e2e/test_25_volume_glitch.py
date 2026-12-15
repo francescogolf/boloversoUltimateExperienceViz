@@ -62,10 +62,11 @@ class TestAudioVolume(E2EBase):
         self.assertAlmostEqual(vols(p)["a1"], 0.25, places=2)
 
     def test_regia_and_editor(self):
-        self.write_show([audio_volume(0.4, "beep.wav"), glitch(2)])
+        self.open_stage([audio_volume(0.4, "beep.wav"), glitch(2)])     # the regia lists the stage's cues
         r = self.open_regia()
         self.wait(r, "document.body.innerText.includes('VOLUME AUDIO beep.wav → 0.4')")
         self.wait(r, "document.body.innerText.includes('GLITCH (2 s)')")
+        self.write_show([])            # editor on an empty show: each new cue is appended last
         e = self.open_editor()
         e.select_option("[data-testid=add-type]", "audio_volume")
         e.click("[data-testid=btn-add]")
@@ -86,7 +87,7 @@ class TestAudioVolume(E2EBase):
         e.click("[data-testid=btn-save]")
         self.wait(e, "!document.querySelector('[data-testid=btn-save]').disabled === false")
         types = [x["type"] for x in self.read_show()["events"]]
-        self.assertEqual(types[-2:], ["audio_volume", "glitch"])
+        self.assertEqual(types, ["audio_volume", "glitch"])
 
 
 class TestGlitch(E2EBase):

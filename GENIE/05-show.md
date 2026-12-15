@@ -212,6 +212,7 @@ python -m unittest discover -s tests/e2e -t . -v     # E2E
 | E2E 12 | `test_12_autoplay_locked.py` | 5 | Chrome con autoplay bloccato: audio in attesa e partenza al clic, video muto poi audio, indicatori |
 | E2E 13 | `test_13_stage_v099.py` | 15 | layout C, nome/versione, KPI gigante semitrasparente, bocca (piatta, attiva, `mouth:false`, fallback senza Web Audio, power off), FPS con bocca + chaos |
 | E2E 14 | `test_14_bars.py` | 24 | barre agganciate (oscillazione, rilascio, rilascia tutte, undo, goto, reload, power, chaos), pannello regia, editor, trend vivace e wobble |
+| E2E 25 | `test_25_volume_glitch.py` | 5 | VOLUME AUDIO (per file e per tutti, undo, reload, regia, editor) e GLITCH (durata, ripristino stili, sopra un'immagine, undo) |
 
 Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264), un server Flask avviato dal test su porta libera con show e media temporanei. Totale E2E: 222 test.
 
