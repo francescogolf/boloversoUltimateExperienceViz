@@ -148,6 +148,8 @@ def validate_event(ev):
                 errs.append("file: estensione non valida per audio")
     if t == "glitch" and "duration" in ev and not _in_range(ev["duration"], *GLITCH_SECS):
         errs.append("duration deve essere un numero di secondi 0.2..10")
+    if t == "glitch" and "strength" in ev and ev["strength"] not in ("soft", "strong"):
+        errs.append("strength deve essere soft o strong")
     if t == "bar":
         b, v = ev.get("bar"), ev.get("value")
         if not _is_int(b) or not (1 <= b <= BAR_COUNT):

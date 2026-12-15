@@ -13,6 +13,9 @@
 // middle of the effect. A timer ends it on time even if frames are dropped; on end
 // every style it touched is restored. The dashboard is left alone while a
 // BLACKOUT is running (OutageFX drives the same properties).
+// Two strengths (v0.99o): STRONG (default) as above; SOFT = fewer and lighter
+// disturbed frames, small jumps, mild colour shifts, thin translucent slices,
+// a faint snow band, no drop-out / inverted frames, no colour blocks.
 
 export const GLITCH_DEFAULT_MS = 1500;
 
@@ -28,6 +31,7 @@ export class GlitchFX {
         this.frames = 0;          // frames drawn (test hook)
         this.hits = 0;            // disturbed frames (test hook)
         this.duration = 0;        // ms of the running effect (test hook)
+        this.soft = false;        // SOFT strength (test hook)
         this._t0 = 0;
         this._timer = null;
         this._cv = null;
@@ -60,8 +64,10 @@ export class GlitchFX {
         this._cv.height = this._h;
     }
 
-    start(ms) {
+    // opts.soft: light version
+    start(ms, opts) {
         this.stop();
+        this.soft = !!(opts && opts.soft);
         this._ensure();
         this.resize();
         ms = Number(ms);
@@ -116,7 +122,8 @@ export class GlitchFX {
         this.frames++;
         // envelope: quick attack, strong middle, short tail
         var env = Math.min(1, p / 0.12) * Math.min(1, (1 - p) / 0.2);
-        var hit = Math.random() < 0.35 + 0.5 * env;
+        var soft = this.soft;
+        var hit = Math.random() < (soft ? 0.2 + 0.35 * env : 0.35 + 0.5 * env);
         var ctx = this._ctx, w = this._w, h = this._h;
         ctx.clearRect(0, 0, w, h);
         var layers = this._layers();
@@ -126,11 +133,11 @@ export class GlitchFX {
             return;
         }
         this.hits++;
-        var k = 0.4 + 0.6 * env;
+        var k = soft ? 0.12 + 0.2 * env : 0.4 + 0.6 * env;
 
         // CSS jolt of the stage layers
         var dx = Math.round(rnd(-40, 40) * k), sk = rnd(-6, 6) * k;
-        var invert = Math.random() < 0.06 * k;
+        var invert = !soft && Math.random() < 0.06 * k;
         var filt = "hue-rotate(" + Math.round(rnd(-180, 180) * k) + "deg) contrast(" +
             rnd(1, 1 + 1.4 * k).toFixed(2) + ") saturate(" + rnd(1, 1 + 3 * k).toFixed(2) + ")" +
             (invert ? " invert(1)" : "");
@@ -141,21 +148,22 @@ export class GlitchFX {
         this._styled = layers;
 
         // rare drop-out frame
-        if (Math.random() < 0.07 * k) {
+        if (!soft && Math.random() < 0.07 * k) {
             ctx.fillStyle = "rgba(0,0,0,0.88)";
             ctx.fillRect(0, 0, w, h);
         }
         // displaced colour slices (RGB split look)
         var cols = ["rgba(0,255,255,", "rgba(255,0,200,", "rgba(255,255,255,", "rgba(255,40,60,", "rgba(60,80,255,"];
-        var n = 3 + Math.floor(rnd(0, 9) * k);
+        var n = soft ? 1 + Math.floor(rnd(0, 3)) : 3 + Math.floor(rnd(0, 9) * k);
         for (var i = 0; i < n; i++) {
-            var y = rnd(0, h), sh = rnd(1, h * 0.07);
+            var y = rnd(0, h), sh = soft ? rnd(1, h * 0.025) : rnd(1, h * 0.07);
             var x = rnd(-w * 0.2, w * 0.6), sw = rnd(w * 0.2, w * 0.9);
-            ctx.fillStyle = cols[(Math.random() * cols.length) | 0] + rnd(0.15, 0.55).toFixed(2) + ")";
+            ctx.fillStyle = cols[(Math.random() * cols.length) | 0] +
+                (soft ? rnd(0.06, 0.2) : rnd(0.15, 0.55)).toFixed(2) + ")";
             ctx.fillRect(x, y, sw, sh);
         }
         // a band of TV snow
-        if (Math.random() < 0.7) {
+        if (Math.random() < (soft ? 0.25 : 0.7)) {
             var nc = this._noise, nx = nc.getContext("2d");
             var img = nx.createImageData(nc.width, nc.height), d = img.data;
             for (var q = 0; q < d.length; q += 4) {
@@ -163,19 +171,19 @@ export class GlitchFX {
                 d[q] = d[q + 1] = d[q + 2] = g; d[q + 3] = 255;
             }
             nx.putImageData(img, 0, 0);
-            var by = rnd(0, h * 0.85), bh = rnd(h * 0.04, h * 0.22);
-            ctx.globalAlpha = 0.35 + 0.4 * k;
+            var by = rnd(0, h * 0.85), bh = soft ? rnd(h * 0.02, h * 0.06) : rnd(h * 0.04, h * 0.22);
+            ctx.globalAlpha = soft ? 0.12 + 0.2 * k : 0.35 + 0.4 * k;
             ctx.drawImage(nc, 0, 0, nc.width, nc.height, 0, by, w, bh);
             ctx.globalAlpha = 1;
         }
         // colour blocks
-        var nb = Math.floor(rnd(0, 5) * k);
+        var nb = soft ? 0 : Math.floor(rnd(0, 5) * k);
         for (var b = 0; b < nb; b++) {
             ctx.fillStyle = cols[(Math.random() * cols.length) | 0] + "0.7)";
             ctx.fillRect(rnd(0, w), rnd(0, h), rnd(8, w * 0.12), rnd(4, h * 0.05));
         }
         // scanlines
-        ctx.fillStyle = "rgba(0,0,0,0.25)";
+        ctx.fillStyle = soft ? "rgba(0,0,0,0.1)" : "rgba(0,0,0,0.25)";
         for (var s = 0; s < h; s += 3) ctx.fillRect(0, s, w, 1);
     }
 }

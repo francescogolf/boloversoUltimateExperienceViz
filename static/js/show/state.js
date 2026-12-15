@@ -78,6 +78,8 @@ export const INTERMISSION_MIN = Object.freeze({ min: 0.1, max: 180, def: 10 });
 export const INTERMISSION_AUDIO_BEFORE = Object.freeze({ min: 0, max: 10800, def: 0 });
 // GLITCH effect length [s] (v0.99n).
 export const GLITCH_SECS = Object.freeze({ min: 0.2, max: 10, def: 1.5 });
+// GLITCH strength (v0.99o): "strong" (default, field absent) or "soft" (lighter, shorter default).
+export const GLITCH_SOFT_DEF = 0.6;
 
 export function kindOf(file) {
     if (typeof file !== "string") return null;
@@ -218,10 +220,14 @@ export function fadeBlackSecs(ev) {
     return Math.max(FADE_BLACK_SECS.min, Math.min(FADE_BLACK_SECS.max, v));
 }
 
-// GLITCH duration [s] (default 1.5, clamped to GLITCH_SECS).
+export function glitchSoft(ev) {
+    return !!(ev && ev.strength === "soft");
+}
+
+// GLITCH duration [s] (default 1.5, soft 0.6; clamped to GLITCH_SECS).
 export function glitchSecs(ev) {
     const v = ev && Number(ev.duration);
-    if (!Number.isFinite(v)) return GLITCH_SECS.def;
+    if (!Number.isFinite(v)) return glitchSoft(ev) ? GLITCH_SOFT_DEF : GLITCH_SECS.def;
     return Math.max(GLITCH_SECS.min, Math.min(GLITCH_SECS.max, v));
 }
 
@@ -316,7 +322,7 @@ export function describeEvent(ev) {
             return t + " " + ev.file + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") +
                 (ev.loop ? ", loop" : "") + (ev.mouth === false ? ", senza bocca" : "") + ")";
         case "audio_volume": return t + " " + (ev.file || "tutti gli audio") + " → " + ev.volume;
-        case "glitch": return t + " (" + glitchSecs(ev) + " s)";
+        case "glitch": return t + (glitchSoft(ev) ? " debole" : " forte") + " (" + glitchSecs(ev) + " s)";
         case "bar": return t + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : t + " " + ev.bar;
         case "video_play": return t + " " + ev.file + (ev.muted ? " (muto)" : "") +
@@ -412,6 +418,8 @@ export function validateEvent(ev) {
     if (ev.type === "glitch" && ev.duration !== undefined && (typeof ev.duration !== "number" ||
         !(ev.duration >= GLITCH_SECS.min && ev.duration <= GLITCH_SECS.max)))
         errs.push("duration deve essere un numero di secondi 0.2..10");
+    if (ev.type === "glitch" && ev.strength !== undefined && ev.strength !== "soft" && ev.strength !== "strong")
+        errs.push("strength deve essere soft o strong");
     if (ev.type === "bar") {
         if (!isBarIndex(ev.bar)) errs.push("bar deve essere un intero 1..7");
         if (!Number.isInteger(ev.value) || ev.value < 0 || ev.value > 100)
