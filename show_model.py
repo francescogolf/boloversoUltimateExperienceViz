@@ -10,10 +10,11 @@ EXT = {
 # Event type -> media kind (None when the event carries no file).
 EVENT_KINDS = {
     "level": None, "power": None, "chaos": None, "amazonia": None, "bagai": None, "disconnect": None,
-    "audio_play": "audio", "audio_stop": None,
+    "audio_play": "audio", "audio_stop": None, "audio_volume": None,
     "video_play": "video", "video_stop": None,
     "image_show": "image", "image_hide": None,
     "slideshow": None, "slideshow_stop": None, "fade_black": None, "outage": None,
+    "glitch": None,
     "intermission": "image",
     "bar": None, "bar_release": None,
 }
@@ -22,6 +23,7 @@ SLIDE_INTERVAL = (0.5, 3600)
 FADE_BLACK_SECS = (0, 60)
 INTERMISSION_MIN = (0.1, 180)
 INTERMISSION_AUDIO_BEFORE = (0, 10800)
+GLITCH_SECS = (0.2, 10)
 
 
 def kind_of(file):
@@ -133,6 +135,19 @@ def validate_event(ev):
             errs.append("audio_volume deve essere 0..1")
         if "audio_before" in ev and not _in_range(ev["audio_before"], *INTERMISSION_AUDIO_BEFORE):
             errs.append("audio_before deve essere un numero di secondi 0..10800")
+    if t == "audio_volume":
+        if not _in_range(ev.get("volume"), 0, 1):
+            errs.append("volume deve essere 0..1")
+        if "file" in ev:
+            f = ev["file"]
+            if not isinstance(f, str) or not f:
+                errs.append("file: nome mancante")
+            elif re.search(r"[\\/]", f) or f.startswith("."):
+                errs.append("file: solo nome, senza percorso")
+            elif kind_of(f) != "audio":
+                errs.append("file: estensione non valida per audio")
+    if t == "glitch" and "duration" in ev and not _in_range(ev["duration"], *GLITCH_SECS):
+        errs.append("duration deve essere un numero di secondi 0.2..10")
     if t == "bar":
         b, v = ev.get("bar"), ev.get("value")
         if not _is_int(b) or not (1 <= b <= BAR_COUNT):

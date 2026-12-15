@@ -18,7 +18,7 @@
 // never loses focus.
 
 import { EVENT_TYPES, validateShow, newEventId, SLIDE_INTERVAL, FADE_BLACK_SECS,
-         INTERMISSION_MIN, INTERMISSION_AUDIO_BEFORE, intermissionAudioStart } from "/static/js/show/state.js";
+         INTERMISSION_MIN, INTERMISSION_AUDIO_BEFORE, intermissionAudioStart, GLITCH_SECS } from "/static/js/show/state.js";
 import { clampVolume } from "/static/js/show/audio.js";
 
 const $ = (id) => document.getElementById(id);
@@ -78,6 +78,8 @@ function defaultEvent(type) {
     if (type === "slideshow") { ev.files = filesOf("image").slice(0, 3); ev.interval = SLIDE_INTERVAL.def; }
     if (type === "fade_black") ev.duration = FADE_BLACK_SECS.def;
     if (type === "intermission") ev.minutes = INTERMISSION_MIN.def;
+    if (type === "audio_volume") ev.volume = 0.5;          // no `file` = every audio playing
+    if (type === "glitch") ev.duration = GLITCH_SECS.def;
     if (kind) ev.file = filesOf(kind)[0] || "";
     return ev;
 }
@@ -109,6 +111,8 @@ function describe(ev) {
         case "power": return m.label + " " + (ev.on ? "ON" : "OFF") + (ev.on && ev.level !== undefined ? " → " + ev.level : "");
         case "chaos": case "amazonia": case "bagai": return m.label + " " + (ev.on ? "ON" : "OFF");
         case "audio_play": return m.label + " " + (ev.file || "(nessun file)") + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") + (ev.loop ? ", loop" : "") + ")";
+        case "audio_volume": return m.label + " " + (ev.file || "tutti gli audio") + " → " + ev.volume;
+        case "glitch": return m.label + " (" + (ev.duration === undefined ? GLITCH_SECS.def : ev.duration) + " s)";
         case "bar": return m.label + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : m.label + " " + ev.bar;
         case "video_play": return m.label + " " + (ev.file || "(nessun file)") + (ev.muted ? " (muto)" : "") +
@@ -400,6 +404,32 @@ function renderForm() {
             "Guasto elettrico di 10 secondi (da usare dopo DISCONNECTED): POWER OUTAGE, sfarfallio, scariche, " +
             "spegnimento a tubo catodico, poi entra il gruppo di continuità (UPS ONLINE) e lo schermo si " +
             "riaccende sui grafici ancora in DISCONNECTED (mai CONNECTED). Toglie video e immagini; l'audio continua.")));
+    }
+    if (ev.type === "audio_volume") {
+        const sel = el("select"); tid(sel, "f-av-file");
+        const names = filesOf("audio");
+        const cur = ev.file || "";
+        sel.appendChild(new Option("(tutti gli audio in corso)", ""));
+        if (cur && !names.includes(cur)) sel.appendChild(new Option(cur + " (mancante)", cur));
+        names.forEach((n) => sel.appendChild(new Option(n, n)));
+        sel.value = cur;
+        sel.addEventListener("change", () => edit((e) => { if (sel.value) e.file = sel.value; else delete e.file; }));
+        form.appendChild(field("AUDIO", sel));
+        form.appendChild(field("NUOVO VOLUME (0..1)", sliderPair(
+            () => (ev.volume === undefined ? 0.5 : ev.volume), (v) => edit((e) => { e.volume = v; }),
+            0, 1, 0.05, "f-volume", "f-volume-range", (x) => Number(x))));
+        form.appendChild(field("EFFETTO", el("div", "",
+            "Cambia subito (senza dissolvenza) il volume dell'audio scelto che sta già suonando, senza farlo " +
+            "ripartire. Se non è in corso non succede nulla. Con Indietro torna il volume di prima.")));
+    }
+    if (ev.type === "glitch") {
+        form.appendChild(field("DURATA (secondi)", sliderPair(
+            () => (ev.duration === undefined ? GLITCH_SECS.def : ev.duration), (v) => edit((e) => { e.duration = v; }),
+            GLITCH_SECS.min, GLITCH_SECS.max, 0.1, "f-duration", "f-duration-range", (x) => Number(x))));
+        form.appendChild(field("EFFETTO", el("div", "",
+            "Disturbo digitale breve sopra tutto quello che c'è a schermo (grafici, occhio di BAGAI, video, " +
+            "immagini): strappi orizzontali, colori sballati, neve, linee. Poi tutto torna com'era. " +
+            "Non cambia lo stato dello show; l'audio continua.")));
     }
     if (kind) form.appendChild(field(ev.type === "intermission" ? "IMMAGINE (in alto)" : "FILE (" + kind + ")",
         fileSelect(ev, kind)));

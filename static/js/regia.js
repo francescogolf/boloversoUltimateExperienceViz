@@ -254,6 +254,7 @@ function renderMedia(s) {
     let txt = "";
     if (sc.outage) txt = "BLACKOUT in corso (" + sc.outage + ")";
     else if (sc.black) txt = "NERO";
+    if (sc.glitch) txt += (txt ? " · " : "") + "GLITCH";
     if (sc.intermission) {
         const iv = sc.intermission, r = Math.max(0, iv.remaining | 0);
         const clock = String(Math.floor(r / 60)).padStart(2, "0") + ":" + String(r % 60).padStart(2, "0");

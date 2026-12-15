@@ -49,6 +49,8 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | `slideshow_stop` | — (v0.99i) | chiude slideshow/immagine e torna ai grafici |
 | `fade_black` | `duration` secondi 0..60 (default 3) (v0.99i) | sfuma a nero completo sopra tutto; resta nero fino al prossimo evento di visualizzazione (§20.2) |
 | `intermission` | `file` immagine (in alto), `minutes` minuti 0.1..180 (default 10) (v0.99j); facoltativi `audio` (.wav .mp3 .ogg), `audio_volume` 0..1 (default 1), `audio_before` secondi 0..10800 (default 0) (v0.99m) | INTERVALLO: 3 s di nero, poi immagine + scritta INTERVALLO + countdown; avvisi al 30% e al 10%; a zero sfuma a nero e resta nero (§21); l'audio finisce `audio_before` s prima della fine del countdown (§23) |
+| `audio_volume` | `volume` 0..1 (obbligatorio), `file` (.wav .mp3 .ogg, facoltativo: assente = tutti gli audio in corso) (v0.99n) | cambia subito, senza dissolvenza, il volume degli audio **già in corso** di quel file, senza farli ripartire (§24.1) |
+| `glitch` | `duration` secondi 0.2..10 (default 1.5) (v0.99n) | disturbo digitale breve sopra tutto lo schermo; non cambia lo stato (§24.2) |
 | `outage` | — (v0.99i) | BLACKOUT: guasto elettrico di 10 s da DISCONNECTED; l'"UPS" riaccende lo schermo ma resta DISCONNECTED, mai CONNECTED (§20.3) |
 
 Comuni: `id` (stringa unica, obbligatoria), `label` e `notes` opzionali (solo per regia/editor). Validazione: `validateShow()` in state.js (client) e la sua copia Python nel server (stesse regole, stessi messaggi in italiano). Un file media inesistente NON è un errore di validazione: è un **warning** al salvataggio e un errore runtime in regia.
@@ -210,6 +212,7 @@ python -m unittest discover -s tests/e2e -t . -v     # E2E
 | E2E 12 | `test_12_autoplay_locked.py` | 5 | Chrome con autoplay bloccato: audio in attesa e partenza al clic, video muto poi audio, indicatori |
 | E2E 13 | `test_13_stage_v099.py` | 15 | layout C, nome/versione, KPI gigante semitrasparente, bocca (piatta, attiva, `mouth:false`, fallback senza Web Audio, power off), FPS con bocca + chaos |
 | E2E 14 | `test_14_bars.py` | 24 | barre agganciate (oscillazione, rilascio, rilascia tutte, undo, goto, reload, power, chaos), pannello regia, editor, trend vivace e wobble |
+| E2E 25 | `test_25_volume_glitch.py` | 5 | VOLUME AUDIO (per file e per tutti, undo, reload, regia, editor) e GLITCH (durata, ripristino stili, sopra un'immagine, undo) |
 
 Le E2E usano Playwright (Python, sync API) con `channel="chrome"` (serve H.264), un server Flask avviato dal test su porta libera con show e media temporanei. Totale E2E: 222 test.
 
@@ -535,3 +538,23 @@ Il cue `intermission` può avere un audio (`audio`, file in `media/`), con `audi
 
 ### 23.4 Test
 `tests/unit/intermission.test.mjs` (stato, formula, validazione, sequencer), `tests/test_api.py::test_intermission`, `tests/e2e/test_24_intermission.py::TestIntermissionAudio` (partenza ritardata, file troppo lungo, audio già finito, cue successivo, undo e AUDIO ■, regia, editor).
+
+## 24. v0.99n — VOLUME AUDIO e GLITCH
+
+Due eventi che **non cambiano lo stato** dello show (non sono eventi di visualizzazione: non tolgono immagini, nero, INTERVALLO).
+
+### 24.1 VOLUME AUDIO (`audio_volume`)
+- Campi: `volume` 0..1 (obbligatorio), `file` audio facoltativo. Avanti: `AudioManager.setFileVolume(file, volume)` mette subito quel volume a ogni voce in corso con quel file (senza `file`: a tutte, anche l'audio dell'INTERVALLO). Le voci non ripartono. Se nessun audio di quel file suona non succede nulla; un `audio_play` successivo usa il proprio `volume`.
+- Volume effettivo di una voce (`effectiveAudioVolume(events, cursor, cueId, file)` in `state.js`): il volume del suo cue (`audio_play.volume`, o `audio_volume` dell'INTERVALLO), sovrascritto da ogni VOLUME AUDIO eseguito **dopo** quel cue (indice < cursor) con lo stesso file o senza file.
+- Indietro: dopo l'undo il sequencer riallinea ogni voce in corso al volume effettivo (`_syncVolumes`), quindi torna il volume di prima. Anche il `reload` (§22) usa il volume effettivo: un salvataggio nell'editor non annulla un VOLUME AUDIO già eseguito.
+- Editor: AUDIO (`f-av-file`, "(tutti gli audio in corso)" = nessun `file`), NUOVO VOLUME (`f-volume`). Regia/lista: `VOLUME AUDIO liscio.mp3 → 0.4`.
+
+### 24.2 GLITCH (`glitch`)
+- `GlitchFX` (`static/js/show/glitch.js`): per `duration` secondi (timer, indipendente dai frame) un canvas `#glitch-layer` a tutto schermo (z-index **1145**: sopra immagini e INTERVALLO, sotto il velo nero) disegnato a metà risoluzione con fette colorate spostate (ciano/magenta/bianco/rosso/blu), una banda di neve, blocchi di colore, scanline e raramente un fotogramma quasi nero; in più `transform` (salti orizzontali, skew) e `filter` (hue-rotate, contrasto, saturazione, raramente invert) sui layer del palco: `#dashboard`, occhio BAGAI a tutto schermo, `#video-layer`, `#image-layer`, `#intermission-layer`. Il disturbo arriva a raffiche (frame disturbati / calmi), più forte a metà effetto.
+- A fine effetto (o con `stop()`) il canvas sparisce e gli stili toccati tornano vuoti. Durante un BLACKOUT la dashboard non viene toccata (la usa `OutageFX`).
+- Sequencer: avanti `glitch.start(ms)` (un nuovo GLITCH riparte da capo); indietro sul cue e `goto` lo fermano. L'audio non viene toccato.
+- Status del palco: `screen.glitch` (bool); regia: "Schermo: GLITCH". Hook di test: `__viz.glitch` (`.active`, `.frames`, `.hits`, `.duration`).
+- Editor: DURATA (secondi) (`f-duration`, 0.2..10).
+
+### 24.3 Test
+`tests/unit/volume_glitch.test.mjs`, `tests/test_api.py::test_audio_volume_glitch`, `tests/e2e/test_25_volume_glitch.py`.
