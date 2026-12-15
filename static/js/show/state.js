@@ -22,6 +22,7 @@ export const EVENT_TYPES = {
     disconnect: { label: "DISCONNECTED",     kind: null },
     audio_play: { label: "AUDIO ▶",     kind: "audio" },
     audio_stop: { label: "AUDIO ■",     kind: null },
+    audio_volume: { label: "VOLUME AUDIO", kind: null },  // optional `file` (absent = all audio playing)
     video_play: { label: "VIDEO ▶",     kind: "video" },
     video_stop: { label: "VIDEO ■",     kind: null },
     image_show: { label: "IMMAGINE",         kind: "image" },
@@ -30,6 +31,7 @@ export const EVENT_TYPES = {
     slideshow_stop: { label: "FINE SLIDESHOW", kind: null },
     fade_black: { label: "SFUMA A NERO",     kind: null },
     outage:     { label: "BLACKOUT",         kind: null },
+    glitch:     { label: "GLITCH",           kind: null },   // `duration` s: brief visual disturbance
     intermission: { label: "INTERVALLO",     kind: "image" },  // `minutes`; optional `audio` (§23)
     bar:        { label: "BARRA",            kind: null },
     bar_release:{ label: "RILASCIA BARRA",   kind: null },
@@ -74,6 +76,8 @@ export const FADE_BLACK_SECS = Object.freeze({ min: 0, max: 60, def: 3 });
 export const INTERMISSION_MIN = Object.freeze({ min: 0.1, max: 180, def: 10 });
 // INTERVALLO audio: it must END `audio_before` seconds before the countdown ends.
 export const INTERMISSION_AUDIO_BEFORE = Object.freeze({ min: 0, max: 10800, def: 0 });
+// GLITCH effect length [s] (v0.99n).
+export const GLITCH_SECS = Object.freeze({ min: 0.2, max: 10, def: 1.5 });
 
 export function kindOf(file) {
     if (typeof file !== "string") return null;
@@ -214,6 +218,42 @@ export function fadeBlackSecs(ev) {
     return Math.max(FADE_BLACK_SECS.min, Math.min(FADE_BLACK_SECS.max, v));
 }
 
+// GLITCH duration [s] (default 1.5, clamped to GLITCH_SECS).
+export function glitchSecs(ev) {
+    const v = ev && Number(ev.duration);
+    if (!Number.isFinite(v)) return GLITCH_SECS.def;
+    return Math.max(GLITCH_SECS.min, Math.min(GLITCH_SECS.max, v));
+}
+
+function vol01(x) {
+    const v = Number(x);
+    return x === undefined || !Number.isFinite(v) ? 1 : Math.max(0, Math.min(1, v));
+}
+
+// v0.99n: volume a running audio voice should have with `cursor` events executed.
+// cueId = the cue that started it (audio_play, or INTERVALLO for its audio), file =
+// the voice's file. Base = that cue's volume; then every VOLUME AUDIO executed after
+// it (index < cursor) that targets the same file (or all audio: no `file`) overrides
+// it. null when the cue is not in the show (leave the voice as it is).
+export function effectiveAudioVolume(events, cursor, cueId, file) {
+    if (!Array.isArray(events)) return null;
+    let at = -1;
+    for (let i = 0; i < events.length; i++) {
+        const e = events[i];
+        if (e && e.id === cueId && (e.type === "audio_play" || e.type === "intermission")) { at = i; break; }
+    }
+    if (at < 0) return null;
+    const src = events[at];
+    let v = src.type === "intermission" ? vol01(src.audio_volume) : vol01(src.volume);
+    const n = Math.max(0, Math.min(cursor | 0, events.length));
+    for (let j = at + 1; j < n; j++) {
+        const e = events[j];
+        if (e && e.type === "audio_volume" && Number.isFinite(Number(e.volume)) &&
+            (!e.file || e.file === file)) v = vol01(e.volume);
+    }
+    return v;
+}
+
 // State entry of an INTERVALLO cue (audio fields only when it has an audio).
 function intermissionInfo(ev) {
     const it = { id: ev.id, file: ev.file, minutes: intermissionMinutes(ev) };
@@ -275,6 +315,8 @@ export function describeEvent(ev) {
         case "audio_play":
             return t + " " + ev.file + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") +
                 (ev.loop ? ", loop" : "") + (ev.mouth === false ? ", senza bocca" : "") + ")";
+        case "audio_volume": return t + " " + (ev.file || "tutti gli audio") + " → " + ev.volume;
+        case "glitch": return t + " (" + glitchSecs(ev) + " s)";
         case "bar": return t + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : t + " " + ev.bar;
         case "video_play": return t + " " + ev.file + (ev.muted ? " (muto)" : "") +
@@ -358,6 +400,18 @@ export function validateEvent(ev) {
             !(ev.audio_before >= INTERMISSION_AUDIO_BEFORE.min && ev.audio_before <= INTERMISSION_AUDIO_BEFORE.max)))
             errs.push("audio_before deve essere un numero di secondi 0..10800");
     }
+    if (ev.type === "audio_volume") {
+        if (typeof ev.volume !== "number" || !(ev.volume >= 0 && ev.volume <= 1))
+            errs.push("volume deve essere 0..1");
+        if (ev.file !== undefined) {
+            if (typeof ev.file !== "string" || !ev.file) errs.push("file: nome mancante");
+            else if (/[\\/]/.test(ev.file) || ev.file.startsWith(".")) errs.push("file: solo nome, senza percorso");
+            else if (kindOf(ev.file) !== "audio") errs.push("file: estensione non valida per audio");
+        }
+    }
+    if (ev.type === "glitch" && ev.duration !== undefined && (typeof ev.duration !== "number" ||
+        !(ev.duration >= GLITCH_SECS.min && ev.duration <= GLITCH_SECS.max)))
+        errs.push("duration deve essere un numero di secondi 0.2..10");
     if (ev.type === "bar") {
         if (!isBarIndex(ev.bar)) errs.push("bar deve essere un intero 1..7");
         if (!Number.isInteger(ev.value) || ev.value < 0 || ev.value > 100)

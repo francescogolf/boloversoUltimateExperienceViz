@@ -3,7 +3,8 @@
 // No DOM access at import time (importable in Node for unit tests).
 
 import { applyEvent, computeState, audioDrivesMouth, isLinked, DEFAULT_STATE,
-         VISUAL_EVENTS, slideInterval, fadeBlackSecs } from "./state.js";
+         VISUAL_EVENTS, slideInterval, fadeBlackSecs, glitchSecs,
+         effectiveAudioVolume } from "./state.js";
 
 export function mediaUrl(file) {
     return "/media/" + encodeURIComponent(file);
@@ -19,6 +20,7 @@ export class Sequencer {
         this.black = opts.black || null;     // BlackLayer (fade to black)
         this.outage = opts.outage || null;   // OutageFX (blackout effect)
         this.intermission = opts.intermission || null;   // IntermissionLayer (INTERVALLO)
+        this.glitch = opts.glitch || null;   // GlitchFX (GLITCH, v0.99n)
         this.onError = opts.onError || function () {};
         this.onChange = opts.onChange || function () {};
         this.events = [];
@@ -52,7 +54,7 @@ export class Sequencer {
             this.events = data.events;
             this.title = typeof data.title === "string" ? data.title : "";
             this.showError = null;
-            if (keep) this._syncVolumes();
+            if (keep) { this.cursor = Math.min(this.cursor, this.events.length); this._syncVolumes(); }
         } catch (err) {
             this.showError = "Impossibile caricare lo show: " + (err && err.message || err);
             if (!keep) { this.events = []; this.title = ""; }
@@ -63,12 +65,23 @@ export class Sequencer {
         this._changed();
     }
 
+    // Running voices <- the volume the show gives them at the current cursor: their
+    // cue's volume, overridden by the VOLUME AUDIO cues executed after it (v0.99n).
+    // Used after a reload (§22) and after an undo.
     _syncVolumes() {
-        if (!this.audio || typeof this.audio.setCueVolume !== "function") return;
-        for (var i = 0; i < this.events.length; i++) {
-            var ev = this.events[i];
-            if (ev && ev.type === "audio_play") this.audio.setCueVolume(ev.id, ev.volume);
-        }
+        var a = this.audio;
+        if (!a || typeof a.setCueVolume !== "function" || typeof a.status !== "function") return;
+        try {
+            var seen = {};
+            var list = a.status();
+            for (var i = 0; i < list.length; i++) {
+                var v = list[i];
+                if (seen[v.cueId]) continue;
+                seen[v.cueId] = true;
+                var vol = effectiveAudioVolume(this.events, this.cursor, v.cueId, v.file);
+                if (vol != null) a.setCueVolume(v.cueId, vol);
+            }
+        } catch (err) { this._err("audio: " + (err && err.message || err), null); }
     }
 
     // ---- actions -------------------------------------------------------
@@ -128,6 +141,7 @@ export class Sequencer {
         } while (this.cursor > 0 && isLinked(this.events[this.cursor]));
         this.state = computeState(this.events, this.cursor);
         this._applyFull(this.state);
+        this._syncVolumes();               // an undone VOLUME AUDIO gives the old volume back
         this._changed();
         return true;
     }
@@ -137,6 +151,8 @@ export class Sequencer {
             try {
                 if (ev.type === "audio_play" || ev.type === "intermission") {
                     this.audio.stopCue(ev.id);         // INTERVALLO: its audio (§23)
+                } else if (ev.type === "glitch") {
+                    if (this.glitch) this.glitch.stop();
                 } else if (ev.type === "video_play" && this._videoCue === ev.id) {
                     this.video.stop();
                     this._videoCue = null;
@@ -152,6 +168,7 @@ export class Sequencer {
         while (i > 0 && i < this.events.length && isLinked(this.events[i])) i--;
         this.cursor = i;
         this._outageStop(false);
+        if (this.glitch) { try { this.glitch.stop(); } catch (err) { /* ignore */ } }
         this.state = computeState(this.events, i);
         this._applyFull(this.state);
         this.stopAllMedia(true);
@@ -262,6 +279,13 @@ export class Sequencer {
                     // an INTERVALLO audio still waiting will not start either
                     if (this.intermission && typeof this.intermission.cancelAudio === "function")
                         this.intermission.cancelAudio();
+                    break;
+                case "audio_volume":
+                    if (typeof this.audio.setFileVolume === "function")
+                        this.audio.setFileVolume(ev.file || null, ev.volume);
+                    break;
+                case "glitch":
+                    if (this.glitch) this.glitch.start(glitchSecs(ev) * 1000);
                     break;
                 case "video_play":
                     if (!this._okFile(ev)) return;

@@ -150,6 +150,13 @@ export class AudioManager {
         }
     }
 
+    // v0.99n VOLUME AUDIO: voices of `file` (null/"" = every voice) to `volume`, at once.
+    setFileVolume(file, volume) {
+        for (var i = 0; i < this.voices.length; i++) {
+            if (!file || this.voices[i].file === file) this.voices[i].el.volume = clampVolume(volume);
+        }
+    }
+
     status() {
         return this.voices.map((v) => {
             var d = v.el.duration;

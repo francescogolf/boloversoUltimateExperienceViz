@@ -326,6 +326,35 @@ class TestPutInvalid(ApiTestCase):
                 self.assertEqual(r.status_code, 400)
                 self.assertEqual(r.get_json()["errors"][0]["errors"], [msg])
 
+    def test_audio_volume_glitch(self):
+        self.put_media("a.mp3")
+        r = self.put(self.show(ev(id="v", type="audio_volume", volume=0.4, file="a.mp3"),
+                               ev(id="w", type="audio_volume", volume=0),
+                               ev(id="x", type="audio_volume", volume=1, file="manca.mp3"),
+                               ev(id="g", type="glitch"), ev(id="h", type="glitch", duration=0.2)))
+        self.assertEqual(r.status_code, 200)
+        w = r.get_json()["warnings"]
+        self.assertEqual(len(w), 1)
+        self.assertIn("manca.mp3", w[0])
+        self.assertEqual(self.put(self.original).status_code, 200)     # back to the baseline
+        bad = [
+            (ev(id="v", type="audio_volume"), "volume deve essere 0..1"),
+            (ev(id="v", type="audio_volume", volume=1.2), "volume deve essere 0..1"),
+            (ev(id="v", type="audio_volume", volume="0.3"), "volume deve essere 0..1"),
+            (ev(id="v", type="audio_volume", volume=True), "volume deve essere 0..1"),
+            (ev(id="v", type="audio_volume", volume=0.3, file="a.png"), "file: estensione non valida per audio"),
+            (ev(id="v", type="audio_volume", volume=0.3, file="x/a.mp3"), "file: solo nome, senza percorso"),
+            (ev(id="v", type="audio_volume", volume=0.3, file=""), "file: nome mancante"),
+            (ev(id="g", type="glitch", duration=0.1), "duration deve essere un numero di secondi 0.2..10"),
+            (ev(id="g", type="glitch", duration=11), "duration deve essere un numero di secondi 0.2..10"),
+            (ev(id="g", type="glitch", duration="2"), "duration deve essere un numero di secondi 0.2..10"),
+        ]
+        for e, msg in bad:
+            with self.subTest(ev=e):
+                r = self.put(self.show(e))
+                self.assertEqual(r.status_code, 400)
+                self.assertEqual(r.get_json()["errors"][0]["errors"], [msg])
+
     def test_slideshow_fade_black_outage(self):
         self.put_media("a.png")
         r = self.put(self.show(ev(id="s", type="slideshow", files=["a.png", "manca.jpg"], interval=2.5),

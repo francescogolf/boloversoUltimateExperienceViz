@@ -46,6 +46,8 @@ a { color: var(--blue); }
 .badge.t-slideshow, .badge.t-slideshow_stop { color: var(--amber); border-color: #a86a00; }
 .badge.t-fade_black { color: #aaa; border-color: #555; }
 .badge.t-outage { color: #ffb000; border-color: #ff3333; }
+.badge.t-audio_volume { color: var(--green); border-color: #1e8a4c; }
+.badge.t-glitch { color: #19e3ff; border-color: #a259ff; }
 .badge.t-intermission { color: #fff; border-color: #ff3333; }
 .badge.t-bar, .badge.t-bar_release { color: #a259ff; border-color: #a259ff; }
 
