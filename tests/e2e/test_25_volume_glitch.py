@@ -65,7 +65,7 @@ class TestAudioVolume(E2EBase):
         self.open_stage([audio_volume(0.4, "beep.wav"), glitch(2)])     # the regia lists the stage's cues
         r = self.open_regia()
         self.wait(r, "document.body.innerText.includes('VOLUME AUDIO beep.wav → 0.4')")
-        self.wait(r, "document.body.innerText.includes('GLITCH (2 s)')")
+        self.wait(r, "document.body.innerText.includes('GLITCH forte (2 s)')")
         self.write_show([])            # editor on an empty show: each new cue is appended last
         e = self.open_editor()
         e.select_option("[data-testid=add-type]", "audio_volume")
@@ -82,7 +82,15 @@ class TestAudioVolume(E2EBase):
         e.select_option("[data-testid=add-type]", "glitch")
         e.click("[data-testid=btn-add]")
         self.assertEqual(e.evaluate(last + ".duration"), 1.5)
+        self.assertEqual(e.input_value("[data-testid=f-glitch-strength]"), "strong")
+        e.select_option("[data-testid=f-glitch-strength]", "soft")          # Debole: shorter default
+        self.assertEqual(e.evaluate("[%s.strength, %s.duration]" % (last, last)), ["soft", 0.6])
+        e.select_option("[data-testid=f-glitch-strength]", "strong")        # back to Forte
+        self.assertEqual(e.evaluate("[%s.strength === undefined, %s.duration]" % (last, last)), [True, 1.5])
+        e.select_option("[data-testid=f-glitch-strength]", "soft")
         e.fill("[data-testid=f-duration]", "3")
+        self.assertEqual(e.evaluate(last + ".duration"), 3)
+        e.select_option("[data-testid=f-glitch-strength]", "strong")        # a chosen duration is kept
         self.assertEqual(e.evaluate(last + ".duration"), 3)
         e.click("[data-testid=btn-save]")
         self.wait(e, "!document.querySelector('[data-testid=btn-save]').disabled === false")
@@ -118,4 +126,21 @@ class TestGlitch(E2EBase):
         self.wait(p, "!" + GL + ".active", 500)
         self.assertTrue(p.evaluate("__viz.image.visible"))
         self.assertEqual(p.evaluate("document.querySelector('#image-layer').style.transform"), "")
+        self.assertEqual(self.errors(p), [])
+
+    def test_soft_is_lighter(self):
+        evs = [level(60), glitch(1, strength="soft")]
+        p = self.open_stage(evs)
+        self.right(p, 2)
+        self.wait(p, GL + ".active && " + GL + ".soft && " + GL + ".hits > 1", 2000)
+        # never an inverted frame, small jumps only
+        for _ in range(10):
+            f = p.evaluate("document.querySelector('#dashboard').style.filter")
+            self.assertNotIn("invert", f)
+            m = __import__("re").search(r"translateX\((-?\d+)px\)", p.evaluate("document.querySelector('#dashboard').style.transform"))
+            if m:
+                self.assertLessEqual(abs(int(m.group(1))), 13)
+            p.wait_for_timeout(50)
+        self.wait(p, "!" + GL + ".active", 2500)
+        self.assertEqual(self.state(p), ref_state(evs, 2))
         self.assertEqual(self.errors(p), [])

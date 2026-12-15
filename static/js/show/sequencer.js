@@ -3,7 +3,7 @@
 // No DOM access at import time (importable in Node for unit tests).
 
 import { applyEvent, computeState, audioDrivesMouth, isLinked, DEFAULT_STATE,
-         VISUAL_EVENTS, slideInterval, fadeBlackSecs, glitchSecs,
+         VISUAL_EVENTS, slideInterval, fadeBlackSecs, glitchSecs, glitchSoft,
          effectiveAudioVolume } from "./state.js";
 
 export function mediaUrl(file) {
@@ -285,7 +285,7 @@ export class Sequencer {
                         this.audio.setFileVolume(ev.file || null, ev.volume);
                     break;
                 case "glitch":
-                    if (this.glitch) this.glitch.start(glitchSecs(ev) * 1000);
+                    if (this.glitch) this.glitch.start(glitchSecs(ev) * 1000, { soft: glitchSoft(ev) });
                     break;
                 case "video_play":
                     if (!this._okFile(ev)) return;

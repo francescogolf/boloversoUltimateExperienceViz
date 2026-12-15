@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyEvent, computeState, describeEvent, validateEvent, validateShow, effectiveAudioVolume,
-         glitchSecs, GLITCH_SECS, VISUAL_EVENTS, DEFAULT_STATE } from "../../static/js/show/state.js";
+         glitchSecs, glitchSoft, GLITCH_SECS, GLITCH_SOFT_DEF, VISUAL_EVENTS, DEFAULT_STATE } from "../../static/js/show/state.js";
 import { Sequencer } from "../../static/js/show/sequencer.js";
 
 const A = (id, file, volume, extra) => ({ id, type: "audio_play", file, volume, ...(extra || {}) });
@@ -24,13 +24,23 @@ test("audio_volume / glitch: validation", () => {
         assert.deepEqual(validateEvent({ id: "g", type: "glitch", duration: d }),
                          ["duration deve essere un numero di secondi 0.2..10"]);
     assert.deepEqual(validateShow({ events: [V("v", 0.3), { id: "g", type: "glitch", with_prev: true }] }), []);
+    assert.deepEqual(validateEvent({ id: "g", type: "glitch", strength: "soft" }), []);
+    assert.deepEqual(validateEvent({ id: "g", type: "glitch", strength: "strong" }), []);
+    for (const st of ["debole", "", true, 1])
+        assert.deepEqual(validateEvent({ id: "g", type: "glitch", strength: st }), ["strength deve essere soft o strong"]);
 });
 
 test("audio_volume / glitch: describe, duration, no state change", () => {
     assert.equal(describeEvent(V("v", 0.4, "liscio.mp3")), "VOLUME AUDIO liscio.mp3 → 0.4");
     assert.equal(describeEvent(V("v", 0.2)), "VOLUME AUDIO tutti gli audio → 0.2");
-    assert.equal(describeEvent({ id: "g", type: "glitch" }), "GLITCH (1.5 s)");
-    assert.equal(describeEvent({ id: "g", type: "glitch", duration: 3 }), "GLITCH (3 s)");
+    assert.equal(describeEvent({ id: "g", type: "glitch" }), "GLITCH forte (1.5 s)");
+    assert.equal(describeEvent({ id: "g", type: "glitch", duration: 3 }), "GLITCH forte (3 s)");
+    assert.equal(describeEvent({ id: "g", type: "glitch", strength: "soft" }), "GLITCH debole (0.6 s)");
+    assert.equal(describeEvent({ id: "g", type: "glitch", strength: "soft", duration: 1 }), "GLITCH debole (1 s)");
+    assert.equal(glitchSecs({ strength: "soft" }), GLITCH_SOFT_DEF);
+    assert.equal(glitchSoft({ strength: "soft" }), true);
+    assert.equal(glitchSoft({ strength: "strong" }), false);
+    assert.equal(glitchSoft({}), false);
     assert.equal(glitchSecs({}), GLITCH_SECS.def);
     assert.equal(glitchSecs({ duration: 99 }), GLITCH_SECS.max);
     assert.equal(VISUAL_EVENTS.has("audio_volume"), false);
@@ -77,7 +87,7 @@ function fakes() {
     const image = { current: null, visible: false, show() {}, hide() {} };
     const glitch = {
         active: false, last: null,
-        start(ms) { this.active = true; this.last = ms; calls.push(["glitch.start", ms]); },
+        start(ms, o) { this.active = true; this.last = ms; this.soft = !!(o && o.soft); calls.push(["glitch.start", ms]); },
         stop() { this.active = false; calls.push(["glitch.stop"]); },
     };
     const errors = [];
@@ -136,6 +146,7 @@ test("sequencer: GLITCH starts with its duration, undo / goto stop it, state unt
     const s = { ...f.seq.state };
     f.seq.next();
     assert.equal(f.glitch.last, 2000);
+    assert.equal(f.glitch.soft, false);
     assert.equal(f.glitch.active, true);
     assert.deepEqual(f.seq.state, s);
     f.seq.prev();
@@ -145,4 +156,15 @@ test("sequencer: GLITCH starts with its duration, undo / goto stop it, state unt
     assert.equal(f.voices.length, 1);
     f.seq.goto(1);
     assert.equal(f.glitch.active, false);
+});
+
+test("sequencer: soft GLITCH passes the strength and its shorter default", async () => {
+    const f = fakes();
+    stub([{ id: "g", type: "glitch", strength: "soft" }, { id: "h", type: "glitch", strength: "soft", duration: 1 }]);
+    await f.seq.load();
+    f.seq.next();
+    assert.equal(f.glitch.last, 600);
+    assert.equal(f.glitch.soft, true);
+    f.seq.next();
+    assert.equal(f.glitch.last, 1000);
 });

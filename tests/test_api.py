@@ -331,7 +331,8 @@ class TestPutInvalid(ApiTestCase):
         r = self.put(self.show(ev(id="v", type="audio_volume", volume=0.4, file="a.mp3"),
                                ev(id="w", type="audio_volume", volume=0),
                                ev(id="x", type="audio_volume", volume=1, file="manca.mp3"),
-                               ev(id="g", type="glitch"), ev(id="h", type="glitch", duration=0.2)))
+                               ev(id="g", type="glitch"), ev(id="h", type="glitch", duration=0.2),
+                               ev(id="s", type="glitch", strength="soft"), ev(id="t", type="glitch", strength="strong")))
         self.assertEqual(r.status_code, 200)
         w = r.get_json()["warnings"]
         self.assertEqual(len(w), 1)
@@ -348,6 +349,8 @@ class TestPutInvalid(ApiTestCase):
             (ev(id="g", type="glitch", duration=0.1), "duration deve essere un numero di secondi 0.2..10"),
             (ev(id="g", type="glitch", duration=11), "duration deve essere un numero di secondi 0.2..10"),
             (ev(id="g", type="glitch", duration="2"), "duration deve essere un numero di secondi 0.2..10"),
+            (ev(id="g", type="glitch", strength="debole"), "strength deve essere soft o strong"),
+            (ev(id="g", type="glitch", strength=True), "strength deve essere soft o strong"),
         ]
         for e, msg in bad:
             with self.subTest(ev=e):

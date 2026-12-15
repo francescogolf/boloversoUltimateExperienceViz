@@ -18,7 +18,7 @@
 // never loses focus.
 
 import { EVENT_TYPES, validateShow, newEventId, SLIDE_INTERVAL, FADE_BLACK_SECS,
-         INTERMISSION_MIN, INTERMISSION_AUDIO_BEFORE, intermissionAudioStart, GLITCH_SECS } from "/static/js/show/state.js";
+         INTERMISSION_MIN, INTERMISSION_AUDIO_BEFORE, intermissionAudioStart, GLITCH_SECS, GLITCH_SOFT_DEF } from "/static/js/show/state.js";
 import { clampVolume } from "/static/js/show/audio.js";
 
 const $ = (id) => document.getElementById(id);
@@ -112,7 +112,8 @@ function describe(ev) {
         case "chaos": case "amazonia": case "bagai": return m.label + " " + (ev.on ? "ON" : "OFF");
         case "audio_play": return m.label + " " + (ev.file || "(nessun file)") + " (" + (ev.mode === "replace" ? "sostituisci" : "sovrapponi") + (ev.loop ? ", loop" : "") + ")";
         case "audio_volume": return m.label + " " + (ev.file || "tutti gli audio") + " → " + ev.volume;
-        case "glitch": return m.label + " (" + (ev.duration === undefined ? GLITCH_SECS.def : ev.duration) + " s)";
+        case "glitch": return m.label + (ev.strength === "soft" ? " debole" : " forte") + " (" +
+            (ev.duration === undefined ? (ev.strength === "soft" ? GLITCH_SOFT_DEF : GLITCH_SECS.def) : ev.duration) + " s)";
         case "bar": return m.label + " " + ev.bar + " → " + ev.value;
         case "bar_release": return ev.bar === 0 ? "RILASCIA TUTTE LE BARRE" : m.label + " " + ev.bar;
         case "video_play": return m.label + " " + (ev.file || "(nessun file)") + (ev.muted ? " (muto)" : "") +
@@ -423,12 +424,32 @@ function renderForm() {
             "ripartire. Se non è in corso non succede nulla. Con Indietro torna il volume di prima.")));
     }
     if (ev.type === "glitch") {
+        const str = el("select"); tid(str, "f-glitch-strength");
+        str.appendChild(new Option("Forte", "strong"));
+        str.appendChild(new Option("Debole (più breve e leggero)", "soft"));
+        str.value = ev.strength === "soft" ? "soft" : "strong";
+        str.addEventListener("change", () => {
+            edit((e) => {
+                // the duration follows the strength while it is still the other one's default
+                if (str.value === "soft") {
+                    e.strength = "soft";
+                    if (e.duration === undefined || e.duration === GLITCH_SECS.def) e.duration = GLITCH_SOFT_DEF;
+                } else {
+                    delete e.strength;
+                    if (e.duration === undefined || e.duration === GLITCH_SOFT_DEF) e.duration = GLITCH_SECS.def;
+                }
+            });
+            refresh(true);
+        });
+        form.appendChild(field("INTENSITÀ", str));
         form.appendChild(field("DURATA (secondi)", sliderPair(
-            () => (ev.duration === undefined ? GLITCH_SECS.def : ev.duration), (v) => edit((e) => { e.duration = v; }),
+            () => (ev.duration === undefined ? (ev.strength === "soft" ? GLITCH_SOFT_DEF : GLITCH_SECS.def) : ev.duration), (v) => edit((e) => { e.duration = v; }),
             GLITCH_SECS.min, GLITCH_SECS.max, 0.1, "f-duration", "f-duration-range", (x) => Number(x))));
         form.appendChild(field("EFFETTO", el("div", "",
             "Disturbo digitale breve sopra tutto quello che c'è a schermo (grafici, occhio di BAGAI, video, " +
-            "immagini): strappi orizzontali, colori sballati, neve, linee. Poi tutto torna com'era. " +
+            "immagini): strappi orizzontali, colori sballati, neve, linee. Debole: poche righe sottili e " +
+            "trasparenti, piccoli scatti e colori appena alterati, mai fotogrammi neri o invertiti. " +
+            "Poi tutto torna com'era. " +
             "Non cambia lo stato dello show; l'audio continua.")));
     }
     if (kind) form.appendChild(field(ev.type === "intermission" ? "IMMAGINE (in alto)" : "FILE (" + kind + ")",

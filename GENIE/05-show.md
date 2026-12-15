@@ -50,7 +50,7 @@ Percorso: env `VIZ_SHOW_FILE` (default `<root>/show.json`). Media: env `VIZ_MEDI
 | `fade_black` | `duration` secondi 0..60 (default 3) (v0.99i) | sfuma a nero completo sopra tutto; resta nero fino al prossimo evento di visualizzazione (§20.2) |
 | `intermission` | `file` immagine (in alto), `minutes` minuti 0.1..180 (default 10) (v0.99j); facoltativi `audio` (.wav .mp3 .ogg), `audio_volume` 0..1 (default 1), `audio_before` secondi 0..10800 (default 0) (v0.99m) | INTERVALLO: 3 s di nero, poi immagine + scritta INTERVALLO + countdown; avvisi al 30% e al 10%; a zero sfuma a nero e resta nero (§21); l'audio finisce `audio_before` s prima della fine del countdown (§23) |
 | `audio_volume` | `volume` 0..1 (obbligatorio), `file` (.wav .mp3 .ogg, facoltativo: assente = tutti gli audio in corso) (v0.99n) | cambia subito, senza dissolvenza, il volume degli audio **già in corso** di quel file, senza farli ripartire (§24.1) |
-| `glitch` | `duration` secondi 0.2..10 (default 1.5) (v0.99n) | disturbo digitale breve sopra tutto lo schermo; non cambia lo stato (§24.2) |
+| `glitch` | `duration` secondi 0.2..10 (default 1.5; 0.6 se debole) (v0.99n), `strength` `strong` (default, campo assente) / `soft` (v0.99o) | disturbo digitale breve sopra tutto lo schermo; non cambia lo stato (§24.2) |
 | `outage` | — (v0.99i) | BLACKOUT: guasto elettrico di 10 s da DISCONNECTED; l'"UPS" riaccende lo schermo ma resta DISCONNECTED, mai CONNECTED (§20.3) |
 
 Comuni: `id` (stringa unica, obbligatoria), `label` e `notes` opzionali (solo per regia/editor). Validazione: `validateShow()` in state.js (client) e la sua copia Python nel server (stesse regole, stessi messaggi in italiano). Un file media inesistente NON è un errore di validazione: è un **warning** al salvataggio e un errore runtime in regia.
@@ -551,10 +551,11 @@ Due eventi che **non cambiano lo stato** dello show (non sono eventi di visualiz
 
 ### 24.2 GLITCH (`glitch`)
 - `GlitchFX` (`static/js/show/glitch.js`): per `duration` secondi (timer, indipendente dai frame) un canvas `#glitch-layer` a tutto schermo (z-index **1145**: sopra immagini e INTERVALLO, sotto il velo nero) disegnato a metà risoluzione con fette colorate spostate (ciano/magenta/bianco/rosso/blu), una banda di neve, blocchi di colore, scanline e raramente un fotogramma quasi nero; in più `transform` (salti orizzontali, skew) e `filter` (hue-rotate, contrasto, saturazione, raramente invert) sui layer del palco: `#dashboard`, occhio BAGAI a tutto schermo, `#video-layer`, `#image-layer`, `#intermission-layer`. Il disturbo arriva a raffiche (frame disturbati / calmi), più forte a metà effetto.
+- **Intensità** (`strength`, v0.99o): `strong` (default, campo assente) è l'effetto descritto sopra; `soft` (DEBOLE, durata di default 0.6 s, `GLITCH_SOFT_DEF`) è più leggero: meno fotogrammi disturbati (20–55% invece di 35–85%), intensità `k` 0.12–0.32 invece di 0.4–1 (scatti orizzontali entro ~13 px, colori appena alterati), 1–3 fette sottili e trasparenti, neve rara e tenue, scanline leggere, mai fotogrammi neri o invertiti, niente blocchi di colore. `start(ms, {soft})`; hook `__viz.glitch.soft`. Descrizione: `GLITCH forte (1.5 s)` / `GLITCH debole (0.6 s)`. Validazione: `strength deve essere soft o strong`.
 - A fine effetto (o con `stop()`) il canvas sparisce e gli stili toccati tornano vuoti. Durante un BLACKOUT la dashboard non viene toccata (la usa `OutageFX`).
 - Sequencer: avanti `glitch.start(ms)` (un nuovo GLITCH riparte da capo); indietro sul cue e `goto` lo fermano. L'audio non viene toccato.
 - Status del palco: `screen.glitch` (bool); regia: "Schermo: GLITCH". Hook di test: `__viz.glitch` (`.active`, `.frames`, `.hits`, `.duration`).
-- Editor: DURATA (secondi) (`f-duration`, 0.2..10).
+- Editor: INTENSITÀ Forte / Debole (`f-glitch-strength`; Debole scrive `strength: "soft"`, Forte toglie il campo; la durata passa da 1.5 a 0.6 e viceversa solo se era ancora il default dell'altra), DURATA (secondi) (`f-duration`, 0.2..10).
 
 ### 24.3 Test
 `tests/unit/volume_glitch.test.mjs`, `tests/test_api.py::test_audio_volume_glitch`, `tests/e2e/test_25_volume_glitch.py`.
